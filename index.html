@@ -276,10 +276,10 @@ function autoCalibrate(D,W,H){
     const r2=bx*bx+by*by,al=Math.atan2(by,bx),g=1/Math.sqrt(1-Math.min(.5,r2)),be=Math.sqrt(Math.min(.5,r2)),co=Math.cos(al),si=Math.sin(al);
     const Rt=[co,-si,0,si,co,0,0,0,1],Ri=[co,si,0,-si,co,0,0,0,1],Bo=[g,0,g*be,0,1,0,g*be,0,g],Sc=[1/R.d1,0,0,0,1/R.d1,0,0,0,1];
     const base=mul(toImg,mul(Rt,mul(Bo,Ri)));
-    let bs=-9,bh=null;for(let t=-26;t<=26;t+=1){const T=t*Math.PI/180;
-      // Ausgangsdrehung so, dass die 20 im Bild oben liegt
-      const m0=mul(base,Sc),up=(()=>{let ba=0,bv=1e9;for(let z=0;z<360;z+=4){const A=z*Math.PI/180,p=app(m0,Math.sin(A)*170,-Math.cos(A)*170);const v=p[1]+Math.abs(p[0]-app(m0,0,0)[0])*.6;if(v<bv){bv=v;ba=A}}return ba})();
-      const A=T+up,rot=[Math.cos(A),-Math.sin(A),0,Math.sin(A),Math.cos(A),0,0,0,1],hh=mul([f,0,f/2,0,f,f/2,0,0,1],mul(m0,rot)),s=template(D,W,H,hh);if(s>bs){bs=s;bh=hh}}
+    // Rot/gruen wiederholt sich alle 36 Grad: erst den Versatz suchen, dann die Drehung waehlen, bei der die Kamera waagerecht steht
+    const m0=mul(base,Sc),turn=A=>mul([f,0,f/2,0,f,f/2,0,0,1],mul(m0,[Math.cos(A),-Math.sin(A),0,Math.sin(A),Math.cos(A),0,0,0,1]));
+    let bs=-9,bt=0,bh=null,br=1e9;for(let t=0;t<36;t+=1){const s=template(D,W,H,turn(t*Math.PI/180));if(s>bs){bs=s;bt=t}}
+    for(let k=0;k<10;k++){const hh=turn((bt+36*k)*Math.PI/180),r=Math.abs(poseFrom(hh,W,H).roll-(autoCalibrate.roll||0));if(r<br){br=r;bh=hh}}
     const rf=refine(D,W,H,CAL.map(([x,y])=>app(bh,x,y)),Math.max(W,H)/160);
     if(!out||rf.score>out.score)out=rf;
   }
@@ -294,7 +294,8 @@ function poseFrom(h,W,H){
   let z=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];const q=n(z);z=z.map(v=>v/q);
   if(z[0]*t[0]+z[1]*t[1]+z[2]*t[2]>0)z=z.map(v=>-v); // zur Kamera hin
   const tilt=Math.acos(Math.min(1,Math.abs((z[0]*t[0]+z[1]*t[1]+z[2]*t[2])/n(t))))*180/Math.PI;
-  return{tilt,dist:n(t),proj(x,y,m){const p=[0,1,2].map(i=>a[i]*x+b[i]*y+t[i]+z[i]*m);return[f*p[0]/p[2]+cx,f*p[1]/p[2]+cy]}};
+  const eye=[-(a[0]*t[0]+a[1]*t[1]+a[2]*t[2]),-(b[0]*t[0]+b[1]*t[1]+b[2]*t[2]),-(z[0]*t[0]+z[1]*t[1]+z[2]*t[2])];
+  return{tilt,eye,roll:Math.atan2(b[0],b[1])*180/Math.PI,dist:n(t),proj(x,y,m){const p=[0,1,2].map(i=>a[i]*x+b[i]*y+t[i]+z[i]*m);return[f*p[0]/p[2]+cx,f*p[1]/p[2]+cy]}};
 }
 
 /* ---- Ausschnitt um das Board ---- */
@@ -302,32 +303,39 @@ function roiOf(h,W,H,pose){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=([x,y])=>
   for(let a=0;a<360;a+=15){const t=a*Math.PI/180,X=Math.sin(t),Y=Math.cos(t);add(app(h,X*205,Y*205));add(pose.proj(X*170,Y*170,150))}
   x0=Math.max(0,Math.floor(x0));y0=Math.max(0,Math.floor(y0));x1=Math.min(W,Math.ceil(x1));y1=Math.min(H,Math.ceil(y1));return{x:x0,y:y0,w:Math.max(8,x1-x0),h:Math.max(8,y1-y0)}}
 
-/* ---- Differenz zweier RGBA-Bilder, Helligkeitsdrift ausgeglichen ---- */
-function diff(ref,cur,n){
-  // Verstaerkung je Kanal schaetzen (Median ueber Stichprobe)
-  const g=[1,1,1];for(let c=0;c<3;c++){const q=[];for(let i=c;i<n*4;i+=4*37)if(ref[i]>40&&ref[i]<235)q.push(cur[i]/ref[i]);if(q.length>50){q.sort((a,b)=>a-b);g[c]=Math.min(1.6,Math.max(.6,q[q.length>>1]))}}
-  const d=new Uint8Array(n),raw=d.raw=new Uint8Array(n);
-  for(let i=0,j=0;i<n;i++,j+=4){
-    const r=ref[j]*g[0],G=ref[j+1]*g[1],b=ref[j+2]*g[2],a=cur[j]-r,e=cur[j+1]-G,f=cur[j+2]-b;
+/* ---- Differenz zweier RGBA-Bilder. Licht wird je Kanal und zusaetzlich oertlich (Raster) ausgeglichen ---- */
+const GX=7;
+function gains(ref,cur,w,h){ // Koerperschatten und Belichtungsautomatik: Median des Helligkeitsverhaeltnisses je Rasterzelle
+  const n=w*h,g=[1,1,1];for(let c=0;c<3;c++){const q=[];for(let i=c;i<n*4;i+=4*37)if(ref[i]>40&&ref[i]<235)q.push(cur[i]/ref[i]);if(q.length>50){q.sort((a,b)=>a-b);g[c]=Math.min(2,Math.max(.5,q[q.length>>1]))}}
+  const L=new Float32Array(GX*GX),sw=w/GX,sh=h/GX;
+  for(let b=0;b<GX;b++)for(let a=0;a<GX;a++){const q=[];let tot=0;const x0=Math.max(0,(a-.35)*sw|0),x1=Math.min(w,(a+1.35)*sw|0),y0=Math.max(0,(b-.35)*sh|0),y1=Math.min(h,(b+1.35)*sh|0);
+    for(let y=y0;y<y1;y+=5)for(let x=x0+(y%3);x<x1;x+=5){const i=(y*w+x)*4;tot++;const r=ref[i]*g[0]+ref[i+1]*g[1]+ref[i+2]*g[2];if(r>110&&r<690)q.push((cur[i]+cur[i+1]+cur[i+2])/r)}
+    if(q.length>40&&q.length>tot*.15){q.sort((a,b)=>a-b);L[b*GX+a]=Math.min(1.7,Math.max(.6,q[q.length>>1]))}else L[b*GX+a]=1}
+  return{g,L}}
+function diff(ref,cur,w,h){
+  const n=w*h,{g,L}=gains(ref,cur,w,h),d=new Uint8Array(n),raw=d.raw=new Uint8Array(n);
+  for(let y=0,i=0,j=0;y<h;y++){const gy=Math.min(GX-1,Math.max(0,(y+.5)/h*GX-.5)),b0=Math.min(GX-2,gy|0),fy=gy-b0;
+   for(let x=0;x<w;x++,i++,j+=4){const gx=Math.min(GX-1,Math.max(0,(x+.5)/w*GX-.5)),a0=Math.min(GX-2,gx|0),fx=gx-a0,q=b0*GX+a0,l=(L[q]*(1-fx)+L[q+1]*fx)*(1-fy)+(L[q+GX]*(1-fx)+L[q+GX+1]*fx)*fy;
+    const r=ref[j]*g[0]*l,G=ref[j+1]*g[1]*l,b=ref[j+2]*g[2]*l,a=cur[j]-r,e=cur[j+1]-G,f=cur[j+2]-b;
     let m=Math.max(Math.abs(a),Math.abs(e),Math.abs(f));raw[i]=Math.min(255,m);
     // Weicher Schatten: alle Kanaele gleichmaessig etwas dunkler -> abschwaechen
-    if(a<0&&e<0&&f<0&&r+G+b>150){const k=(cur[j]+cur[j+1]+cur[j+2])/(r+G+b);if(k>.55){const u=Math.abs(cur[j]-r*k)+Math.abs(cur[j+1]-G*k)+Math.abs(cur[j+2]-b*k);if(u<RT.su){m*=.2;raw[i]=Math.min(255,raw[i]*RT.sh)}}}
-    d[i]=Math.min(255,m);
-  }
+    if(a<0&&e<0&&f<0&&r+G+b>150){const k=(cur[j]+cur[j+1]+cur[j+2])/(r+G+b);if(k>.5){const u=Math.abs(cur[j]-r*k)+Math.abs(cur[j+1]-G*k)+Math.abs(cur[j+2]-b*k);if(u<RT.su){m*=.2;raw[i]=Math.min(255,raw[i]*RT.sh)}}}
+    d[i]=ref[j+3]&&cur[j+3]?Math.min(255,m):raw[i]=0}} // ausserhalb des Kamerabilds: unbekannt, also keine Aenderung
   return d;
 }
 function noise(d){const h=new Uint32Array(256);let n=0;for(let i=0;i<d.length;i+=7){h[d[i]]++;n++}let c=0,i=0;for(;i<256&&c<n*.8;i++)c+=h[i];return i}
 
 /* ---- Einen neuen Dart suchen. h,pose in Ausschnitt-Koordinaten (Skala sc) ---- */
-function findDart(ref,cur,w,hh,geo){
-  const n=w*hh,d=diff(ref,cur,n),nz=noise(d),T=Math.min(46,Math.max(24,nz*2.6)),raw=new Uint8Array(n);
-  for(let i=0;i<n;i++)raw[i]=d[i]>T?1:0;
+const thr=d=>Math.min(46,Math.max(24,noise(d)*2.6));
+function findDart(d,w,hh,geo,skip,known){
+  const n=w*hh,nz=noise(d),T=Math.min(46,Math.max(24,nz*2.6)),raw=new Uint8Array(n),zone=geo.zone;
+  for(let i=0;i<n;i++)raw[i]=d[i]>T&&(!zone||zone[i])&&!(skip&&skip[i])?1:0;
   // Rauschen: Pixel braucht mind. 3 Nachbarn
   const m=new Uint8Array(n);for(let y=1;y<hh-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;if(raw[i]&&raw[i-1]+raw[i+1]+raw[i-w]+raw[i+w]+raw[i-w-1]+raw[i-w+1]+raw[i+w-1]+raw[i+w+1]>=3)m[i]=1}
   // Gebiete
   const lab=new Int32Array(n),cs=[];for(let s=0;s<n;s++)if(m[s]&&!lab[s]){const id=cs.length+1,st=[s],px=[];lab[s]=id;while(st.length){const c=st.pop();px.push(c);const X=c%w,Y=c/w|0;for(let b=-2;b<=2;b++)for(let a=-2;a<=2;a++){const x=X+a,y=Y+b;if(x>=0&&y>=0&&x<w&&y<hh){const k=y*w+x;if(m[k]&&!lab[k]){lab[k]=id;st.push(k)}}}}cs.push(px)}
   const mm=geo.pxmm,area=cs.reduce((a,c)=>a+c.length,0),res={area:area/(mm*mm)};// mm² Bildflaeche
-  const big=cs.reduce((a,c)=>c.length>a.length?c:a,[]);
+  res.T=T;res.nz=nz;const big=cs.reduce((a,c)=>c.length>a.length?c:a,[]);
   if(big.length<38*mm*mm||area<90*mm*mm)return res; // kleiner als ein halber Flight
   const cen=big.reduce((a,p)=>[a[0]+(p%w)/big.length,a[1]+(p/w|0)/big.length],[0,0]);
   // erwartete Richtung Spitze -> Flight an dieser Stelle
@@ -335,25 +343,27 @@ function findDart(ref,cur,w,hh,geo){
   const A=geo.proj(X[0],X[1],0),B=geo.proj(X[0],X[1],150),L=Math.hypot(B[0]-A[0],B[1]-A[1]),th0=Math.atan2(B[1]-A[1],B[0]-A[0]);
   const reach=Math.max(L*1.35,60*mm);
   const P=[];for(const c of cs){if(c.length<4)continue;for(const p of c){const x=p%w-cen[0],y=(p/w|0)-cen[1];if(x*x+y*y<reach*reach)P.push(x,y,c===big?1:0)}}
-  const span=L>45*mm?38:180,bw=Math.max(1.6,1.6*mm),NU=Math.ceil(2*reach/bw)+2,NV=NU;
+  // Pixel bereits steckender Darts: dort darf die Linie unterbrochen sein
+  if(known){const x0=Math.max(0,cen[0]-reach|0),x1=Math.min(w,cen[0]+reach|0),y0=Math.max(0,cen[1]-reach|0),y1=Math.min(hh,cen[1]+reach|0);for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(known[y*w+x]&&!m[y*w+x])P.push(x-cen[0],y-cen[1],2)}
+  const span=Math.min(100,8+Math.atan(.27*150*mm/Math.max(1,L))*180/Math.PI),bw=Math.max(1.6,1.6*mm),NU=Math.ceil(2*reach/bw)+2,NV=NU;
   const evalT=th=>{const C=Math.cos(th),S=Math.sin(th),occ=new Uint8Array(NU*NV),mv=new Float32Array(NV);let sv=0,sn=0;
-    for(let i=0;i<P.length;i+=3){const u=P[i]*C+P[i+1]*S,v=-P[i]*S+P[i+1]*C;occ[Math.round((v+reach)/bw)*NU+Math.round((u+reach)/bw)]=1;if(P[i+2]){sv+=v;sn++}}
+    for(let i=0;i<P.length;i+=3){const u=P[i]*C+P[i+1]*S,v=-P[i]*S+P[i+1]*C;const q=Math.round((v+reach)/bw)*NU+Math.round((u+reach)/bw);if(P[i+2]===2){if(!occ[q])occ[q]=2;continue}occ[q]=1;if(P[i+2]){sv+=v;sn++}}
     const v0=sv/sn;let b={s:-1};
     const off=Math.ceil(9*mm/bw);const vc=Math.round((v0+reach)/bw);
     for(let v=Math.max(1,vc-off);v<=Math.min(NV-2,vc+off);v++){
       // laengster Lauf mit kleinen Luecken, der den Flight-Schwerpunkt enthaelt
-      const c0=Math.round(reach/bw),gap=Math.max(3,Math.round(Math.max(9*mm,.33*L)/bw)),maxL=Math.max(1.22*L,40*mm)/bw;let lo=-1,hi=-1,cnt=0,s=-1,l=-1,k=0;
-      for(let u=0;u<NU;u++){const o=occ[v*NU+u]||occ[(v-1)*NU+u]&&occ[(v+1)*NU+u];if(o){if(s<0){s=u;k=0}l=u;k++}else if(s>=0&&u-l>gap){if(k>cnt&&s<=c0+gap&&l>=c0-gap){cnt=k;lo=s;hi=l}s=-1}}
+      const c0=Math.round(reach/bw),gap=Math.max(3,Math.round(Math.max(9*mm,.33*L)/bw)),maxL=Math.max(1.22*L,40*mm)/bw;let lo=-1,hi=-1,cnt=0,s=-1,l=-1,k=0,br=0;
+      for(let u=0;u<NU;u++){const oo=occ[v*NU+u],o=oo===1||occ[(v-1)*NU+u]===1&&occ[(v+1)*NU+u]===1;if(o){if(s<0){s=u;k=0}l=u;k++;br=0}else if(s>=0&&oo===2)br++;else if(s>=0&&u-l-br>gap){if(k>cnt&&s<=c0+gap&&l>=c0-gap){cnt=k;lo=s;hi=l}s=-1}}
       if(s>=0&&k>cnt&&s<=c0+gap&&l>=c0-gap){cnt=k;lo=s;hi=l}
-      if(hi-lo>maxL){lo=Math.round(hi-maxL);while(lo<hi&&!occ[v*NU+lo])lo++;cnt=0;for(let u=lo;u<=hi;u++)if(occ[v*NU+u])cnt++}
-      const sc=cnt-Math.abs(v-vc)*.35;if(sc>b.s)b={s:sc,v:v*bw-reach,lo:lo*bw-reach,hi:hi*bw-reach,cnt}
+      if(hi-lo>maxL){lo=Math.round(hi-maxL);while(lo<hi&&occ[v*NU+lo]!==1)lo++;cnt=0;for(let u=lo;u<=hi;u++)if(occ[v*NU+u]===1)cnt++}
+      let sc=cnt-Math.abs(v-vc)*.35;if(L<80*mm&&lo>=0){let q=0;for(let u=lo;u<=c0;u++)if(occ[v*NU+u]===1||occ[(v-1)*NU+u]===1&&occ[(v+1)*NU+u]===1)q++;sc=2*q-Math.abs(v-vc)*.35} /* steiler Blick: Fluegel sind so lang wie der Schaft, es zaehlt nur die Seite zur Spitze */if(sc>b.s)b={s:sc,v:v*bw-reach,lo:lo*bw-reach,hi:hi*bw-reach,cnt}
     }
     return{...b,th,rank:b.s*(1-.0025*Math.abs((th-th0)*180/Math.PI))}};
   let best=null;const sweep=(a,b,s)=>{for(let q=a;q<=b;q+=s){const e=evalT(th0+q*Math.PI/180);if(!best||e.rank>best.rank)best=e}};
   sweep(-span,span,3);const c0=(best.th-th0)*180/Math.PI;sweep(c0-2.5,c0+2.5,.5);
   let C=Math.cos(best.th),S=Math.sin(best.th);
   // Achse am schlanken Teil (Barrel/Spitze) verfeinern
-  {const mid=best.lo+(best.hi-best.lo)*.62;let su=0,sv=0,uu=0,uv=0,k=0;for(let i=0;i<P.length;i+=3){const u=P[i]*C+P[i+1]*S,v=-P[i]*S+P[i+1]*C;if(u>=best.lo-2&&u<=mid&&Math.abs(v-best.v)<4.2*mm){su+=u;sv+=v;uu+=u*u;uv+=u*v;k++}}
+  {const mid=best.lo+(best.hi-best.lo)*.62;let su=0,sv=0,uu=0,uv=0,k=0;for(let i=0;i<P.length;i+=3){if(P[i+2]===2)continue;const u=P[i]*C+P[i+1]*S,v=-P[i]*S+P[i+1]*C;if(u>=best.lo-2&&u<=mid&&Math.abs(v-best.v)<4.2*mm){su+=u;sv+=v;uu+=u*u;uv+=u*v;k++}}
    if(k>30){const q=k*uu-su*su,b=q>1?(k*uv-su*sv)/q:0;if(Math.abs(b)<.09){const a=(sv-b*su)/k;const p0=[cen[0]+best.lo*C-(a+b*best.lo)*S,cen[1]+best.lo*S+(a+b*best.lo)*C];best.th+=Math.atan(b);C=Math.cos(best.th);S=Math.sin(best.th);best.p=p0}}}
   let[tx,ty]=best.p||[cen[0]+best.lo*C-best.v*S,cen[1]+best.lo*S+best.v*C];
   // Spitze mit niedriger Schwelle entlang der Achse verlaengern (Stahlspitze ist kontrastarm)
@@ -372,75 +382,277 @@ function findDart(ref,cur,w,hh,geo){
      const lam=Math.max(RT.min,nz*1.2);let sum=0,bs=0,bi=0;rr.forEach((v,i)=>{sum+=Math.min(v,lam*2.6)-lam;if(sum>bs){bs=sum;bi=i}});
      const v=bs-Math.abs(dg)*RT.pen;if(v>bb.v)bb={v,bs,s:bi*.7,c,z,ox,oy}}
    if(bb.bs>RT.need){const x=bb.ox-bb.c*(bb.s-RT.pull*mm),y=bb.oy-bb.z*(bb.s-RT.pull*mm);ext+=(tx-x)*C+(ty-y)*S;tx=x;ty=y}}
-  const len=(best.hi-best.lo+ext)/Math.max(1,L),b=app(geo.hi,tx+.5,ty+.5);
-  return{...res,tip:[tx,ty],tail:[tx+C*(best.hi-best.lo+ext),ty+S*(best.hi-best.lo+ext)],board:b,seg:score(...b),wire:wireDist(...b),len,L,ok:len>.4||L<45*mm};
+  const len=(best.hi-best.lo+ext)/Math.max(1,L),b=app(geo.hi,tx,ty);
+  return{...res,big,m,tip:[tx,ty],axis:[C,S],tail:[tx+C*(best.hi-best.lo+ext),ty+S*(best.hi-best.lo+ext)],board:b,seg:score(...b),wire:wireDist(...b),len,L,ok:len>.4||L<45*mm};
 }
 
-/* ---- Zustandsautomat ueber dem Videostrom ---- */
-class Tracker{
-  constructor(cb){this.cb=cb;this.sm=document.createElement('canvas');this.sm.width=this.sm.height=96;this.sx=this.sm.getContext('2d',{willReadFrequently:true});this.cv=document.createElement('canvas');this.cx=this.cv.getContext('2d',{willReadFrequently:true});this.reset()}
-  reset(){this.empty=this.ref=null;this.prev=null;this.still=0;this.n=0;this.state='init';this.hand=false;this.moved=true;this.darts=[];this.wait=this.paused=false;this.stuck=0}
-  setCal(pts,W,H){
-    this.W=W;this.H=H;this.pts=pts;this.h=fromPoints(pts);this.pose=poseFrom(this.h,W,H);const r=this.roi=roiOf(this.h,W,H,this.pose);
-    const s=this.s=Math.min(1.25,760/Math.max(r.w,r.h));this.cv.width=Math.round(r.w*s);this.cv.height=Math.round(r.h*s);this.geom();this.q0=null;this.reset();
-  }
-  geom(){
-    const r=this.roi,s=this.s;
-    const M=[s,0,-r.x*s,0,s,-r.y*s,0,0,1],hr=mul(M,this.h),c=app(hr,0,0),e=app(hr,100,0),g=app(hr,0,100);
-    this.geo={hi:inv(hr),pxmm:Math.sqrt(Math.abs((e[0]-c[0])*(g[1]-c[1])-(e[1]-c[1])*(g[0]-c[0])))/100,proj:(x,y,z)=>{const p=this.pose.proj(x,y,z);return[(p[0]-r.x)*s,(p[1]-r.y)*s]}};
-  }
-  // Leere Scheibe: Raster nachziehen, falls Kamera oder Scheibe minimal verrutscht ist
-  recal(cur){
-    const s=this.s,r=this.roi,p=this.pts.map(([x,y])=>[(x-r.x)*s,(y-r.y)*s]),w=this.cv.width,h=this.cv.height,n=refine(cur,w,h,p,3,true);
-    if(this.q0===null)this.q0=n.score;
-    const sh=Math.max(...n.pts.map((q,i)=>Math.hypot(q[0]-p[i][0],q[1]-p[i][1])));
-    if(n.score<this.q0*.72){this.cb.lost?.();return}
-    if(sh>.5&&sh<14){this.pts=n.pts.map(q=>this.toVideo(q));this.h=fromPoints(this.pts);this.pose=poseFrom(this.h,this.W,this.H);this.geom();this.cb.recal?.(this.pts)}
-  }
-  toVideo([x,y]){return[x/this.s+this.roi.x,y/this.s+this.roi.y]}
-  grab(v){this.cx.drawImage(v,this.roi.x,this.roi.y,this.roi.w,this.roi.h,0,0,this.cv.width,this.cv.height);return this.cx.getImageData(0,0,this.cv.width,this.cv.height).data}
-  tick(v){
-    if(!this.h||this.paused)return;
-    this.sx.drawImage(v,this.roi.x,this.roi.y,this.roi.w,this.roi.h,0,0,96,96);const a=this.sx.getImageData(0,0,96,96).data;
-    if(!this.prev){this.prev=a;return}
-    let k=0,g=0;for(let i=1;i<a.length;i+=4)g+=a[i]-this.prev[i];g/=9216;for(let i=1;i<a.length;i+=4)if(Math.abs(a[i]-this.prev[i]-g)>16)k++;this.prev=a;const mv=k/9216;
-    if(mv>.0025){this.still=0;this.moved=true;this.acc=null;if(mv>.07)this.hand=true;return}
-    this.still++;if(this.still<3)return;
-    // drei ruhige Bilder mitteln -> weniger Rauschen
-    if(!this.moved&&this.still%12)return;
-    const f=this.grab(v),N=f.length;
-    if(!this.acc){this.acc=new Uint16Array(N);this.accN=0}
-    for(let i=0;i<N;i++)this.acc[i]+=f[i];
-    if(++this.accN<3&&this.moved)return;
-    const cur=new Uint8ClampedArray(N);for(let i=0;i<N;i++)cur[i]=this.acc[i]/this.accN;this.acc=null;
-    const was=this.moved;this.moved=false;this.settled(cur,was);
-  }
-  settled(cur,was){
-    const w=this.cv.width,h=this.cv.height,mm2=this.geo.pxmm**2;
-    if(!this.empty){this.empty=this.ref=cur;this.state='ready';this.recal(cur);this.cb.state?.('ready');return}
-    if(!was){ // Ruhe: Referenz langsam nachfuehren (Lichtwechsel)
-      const D=diff(this.ref,cur,w*h),t=Math.min(46,Math.max(24,noise(D)*2.6));let c=0;for(const q of D)if(q>t)c++;if(c/mm2<60){if(this.ref===this.empty)this.empty=cur;this.ref=cur;this.stuck=0}else if(++this.stuck>=3){this.stuck=0;const s=this.s,o=this.roi,g=fromPoints(this.pts.map(([x,y])=>[(x-o.x)*s,(y-o.y)*s]));if(template(cur,w,h,g,true)<this.q0*.72)this.cb.lost?.()}return}
-    const areaTo=r=>{const D=diff(r,cur,w*h),t=Math.min(46,Math.max(24,noise(D)*2.6));let c=0;for(const q of D)if(q>t)c++;return c/mm2};
-    const board=Math.PI*170*170;
-    if(this.darts.length){
-      const e=areaTo(this.empty);
-      if(e<Math.min(170,this.minArea*.45)){this.ref=this.empty=cur;const n=this.darts.length,q=this.wait;this.darts=[];this.hand=this.wait=false;this.state='ready';if(q)this.cb.state?.('ready');else this.cb.takeout?.(n);this.recal(cur);return}
-      if(this.wait){this.ref=cur;this.cb.state?.('pull');return}
-      if(this.state==='pull'||(this.hand&&e<this.fullArea*.75)){this.state='pull';this.ref=cur;this.hand=false;this.cb.state?.('pull');return}
+/* ---- Feineichung: Draehte und Feldkanten auf Bruchteile eines Pixels vermessen, Lage der Scheibe daraus ausgleichen ----
+   img: RGBA, h: Board -> img. Darts und Schatten stoeren nur einzelne Kanten und fallen als Ausreisser weg. */
+const EDGES=(()=>{const e=[],add=(r,a,nx,ny,win,tl)=>{const t=a*Math.PI/180;e.push({x:Math.sin(t)*r,y:-Math.cos(t)*r,nx,ny,win,tl})};
+  for(let k=0;k<20;k++){const b=(k*18+9)*Math.PI/180;for(const r of[32,44,56,68,80,91,115,125,135,145,154])add(r,k*18+9,Math.cos(b),Math.sin(b),Math.min(5,r*.13),2.5);
+    for(const da of[-5.5,-2,2,5.5]){const a=k*18+da,t=a*Math.PI/180;for(const r of[99,107,162,170])add(r,a,Math.sin(t),-Math.cos(t),3.8,2)}
+    for(const r of[15.9]){const t=k*18*Math.PI/180;add(r,k*18,Math.sin(t),-Math.cos(t),3.6,1.2)}}
+  return e})();
+function precise(img,W,H,h,iters=5){
+  const at=(x,y)=>{const X=x|0,Y=y|0;if(x<0||y<0||X>=W-1||Y>=H-1)return null;const a=x-X,b=y-Y,i=(Y*W+X)*4,j=i+W*4,o=[0,0,0];for(let c=0;c<3;c++)o[c]=(img[i+c]*(1-a)+img[i+4+c]*a)*(1-b)+(img[j+c]*(1-a)+img[j+4+c]*a)*b;return o};
+  let n=0,rms=9;
+  for(let it=0;it<iters;it++){const M=[];
+    for(const e of EDGES){const m=Math.round(e.win/.35),pr=[];let bad=false;for(let i=-m;i<=m&&!bad;i++){const o=[0,0,0];for(const t of[-1,-.33,.33,1]){const p=app(h,e.x+e.nx*i*.35-e.ny*t*e.tl,e.y+e.ny*i*.35+e.nx*t*e.tl),q=at(p[0],p[1]);if(!q){bad=true;break}o[0]+=q[0]/4;o[1]+=q[1]/4;o[2]+=q[2]/4}pr.push(o)}
+      if(bad)continue;const k=Math.max(2,m*.35|0),A=[0,0,0],B=[0,0,0];for(let i=0;i<k;i++)for(let c=0;c<3;c++){A[c]+=pr[i][c]/k;B[c]+=pr[pr.length-1-i][c]/k}
+      const d=[B[0]-A[0],B[1]-A[1],B[2]-A[2]],q=d[0]*d[0]+d[1]*d[1]+d[2]*d[2];if(q<900)continue;
+      let s=0,wob=0;for(const o of pr){const f=((o[0]-A[0])*d[0]+(o[1]-A[1])*d[1]+(o[2]-A[2])*d[2])/q;s+=1-Math.max(-.35,Math.min(1.35,f));}
+      M.push([e,(s-.5)*.35-m*.35,Math.min(1,Math.sqrt(q)/120)])}
+    if(M.length<80)return null;
+    let E=null,w=M.map(m=>m[2]);
+    for(let r=0;r<4;r++){const A=Array.from({length:8},()=>new Float64Array(8)),b=new Float64Array(8),q=1/170;const rows=M.map(([e])=>{const x=e.x*q,y=e.y*q,a=e.nx,c=e.ny;return[a*x,a*y,a,c*x,c*y,c,-(a*x+c*y)*x,-(a*x+c*y)*y]});
+      M.forEach((m,i)=>{const R=rows[i];for(let j=0;j<8;j++){b[j]+=w[i]*R[j]*m[1];for(let l=0;l<8;l++)A[j][l]+=w[i]*R[j]*R[l]}});const z=solve(A.map(r=>[...r]),[...b]);if(!z)return null;E=z;
+      const er=M.map((m,i)=>Math.abs(rows[i].reduce((s,v,j)=>s+v*z[j],0)-m[1])),sg=Math.max(.15,1.48*median(er));n=0;let s2=0;w=M.map((m,i)=>{const t=er[i]/(3*sg);if(t<1){n++;s2+=er[i]**2}return t<1?m[2]*(1-t*t)**2:0});rms=Math.sqrt(s2/Math.max(1,n))}
+    const q=1/170,X=[1+E[0]*q,E[1]*q,E[2],E[3]*q,1+E[4]*q,E[5],E[6]*q*q,E[7]*q*q,1];h=mul(h,X);h=h.map(v=>v/h[8]);
+    if(Math.hypot(E[2],E[5])+Math.abs(E[0])+Math.abs(E[4])<.02)break}
+  return{h,n,rms,part:n/EDGES.length}}
+const median=a=>{const b=[...a].sort((x,y)=>x-y);return b[b.length>>1]};
+/* ---- Bild auf eine andere Ansicht der Scheibe umrechnen ---- */
+const sampleFrame=(f,x,y,o)=>{x-=f.x;y-=f.y;const X=x|0,Y=y|0;if(x<0||y<0||X>=f.w-1||Y>=f.h-1){o[0]=-1;return}const a=x-X,b=y-Y,i=(Y*f.w+X)*4,j=i+f.w*4,p=(1-a)*(1-b),q=a*(1-b),r=(1-a)*b,s=a*b,d=f.d;o[0]=d[i]*p+d[i+4]*q+d[j]*r+d[j+4]*s;o[1]=d[i+1]*p+d[i+5]*q+d[j+1]*r+d[j+5]*s;o[2]=d[i+2]*p+d[i+6]*q+d[j+2]*r+d[j+6]*s};
+// fs: Rohbilder {d,x,y,w,h,H: Board->Video}; Ergebnis: gemitteltes Bild in der festen Ansicht hi (Pixel->Board)
+function warp(fs,hi,w,h){
+  const n=w*h,acc=new Float32Array(n*3),out=new Uint8ClampedArray(n*4);
+  for(const f of fs){const m=mul(f.H,hi),d=f.d,fw=f.w,W1=f.w-1.001,H1=f.h-1.001,st=fw*4;
+    for(let y=0,k=0;y<h;y++){let a=m[1]*y+m[2],b=m[4]*y+m[5],c=m[7]*y+m[8];for(let x=0;x<w;x++,k+=3,a+=m[0],b+=m[3],c+=m[6]){let u=a/c-f.x,v=b/c-f.y;if(u<0||v<0||u>W1||v>H1){out[k/3*4+3]=1;u=u<0?0:u>W1?W1:u;v=v<0?0:v>H1?H1:v}const X=u|0,Y=v|0,p=u-X,q=v-Y,i=Y*st+X*4,j=i+st,A=(1-p)*(1-q),B=p*(1-q),C=(1-p)*q,D=p*q;
+      acc[k]+=d[i]*A+d[i+4]*B+d[j]*C+d[j+4]*D;acc[k+1]+=d[i+1]*A+d[i+5]*B+d[j+1]*C+d[j+5]*D;acc[k+2]+=d[i+2]*A+d[i+6]*B+d[j+2]*C+d[j+6]*D}}}
+  const q=1/fs.length;for(let i=0,k=0;i<n*4;i+=4,k+=3){out[i]=acc[k]*q;out[i+1]=acc[k+1]*q;out[i+2]=acc[k+2]*q;out[i+3]=out[i+3]===1?0:255}return out}
+
+/* ---- Scheibe laufend verfolgen: viele kleine Bildstellen gegen das Startbild vergleichen (Lucas-Kanade),
+        daraus robust die neue Lage der Scheibe. Verdeckte Stellen (Darts, Arme) fallen als Ausreisser weg. ---- */
+function pyramid(g,w,h,n=4){const p=[{g,w,h}];for(let l=1;l<n;l++){const a=p[l-1],W=a.w>>1,H=a.h>>1,o=new Float32Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*2*a.w+x*2;o[y*W+x]=(a.g[i]+a.g[i+1]+a.g[i+a.w]+a.g[i+a.w+1])/4}p.push({g:o,w:W,h:H})}return p}
+const gs=(L,x,y)=>{const X=x|0,Y=y|0;if(x<0||y<0||X>=L.w-1||Y>=L.h-1)return-1;const a=x-X,b=y-Y,i=Y*L.w+X,g=L.g;return(g[i]*(1-a)+g[i+1]*a)*(1-b)+(g[i+L.w]*(1-a)+g[i+L.w+1]*a)*b};
+function fitH(src,dst,wt,sc){ // gewichtete kleinste Quadrate, 8 Unbekannte
+  const A=Array.from({length:8},()=>new Float64Array(8)),B=new Float64Array(8),q=1/sc;
+  for(let k=0;k<src.length;k++){const w=wt?wt[k]:1;if(!w)continue;const x=src[k][0]*q,y=src[k][1]*q,u=dst[k][0]*q,v=dst[k][1]*q,r1=[x,y,1,0,0,0,-u*x,-u*y],r2=[0,0,0,x,y,1,-v*x,-v*y];for(let i=0;i<8;i++){B[i]+=w*(r1[i]*u+r2[i]*v);for(let j=0;j<8;j++)A[i][j]+=w*(r1[i]*r1[j]+r2[i]*r2[j])}}
+  const h=solve(A.map(r=>[...r]),[...B]);if(!h)return null;return[h[0],h[1],h[2]*sc,h[3],h[4],h[5]*sc,h[6]*q,h[7]*q,1]}
+const PR=5; // Fenster 11x11
+class Lock{
+  // pyr: Graubild-Pyramide des Startbilds, Hb: Board -> Graubild
+  constructor(pyr,Hb){this.pyr=pyr;this.Hb=Hb;this.D=[1,0,0,0,1,0,0,0,1];const L=pyr[0],hi=inv(Hb),cells=new Map(),c=app(Hb,0,0);let sz=0;for(const a of[0,1,2,3])sz=Math.max(sz,Math.hypot(...app(Hb,Math.cos(a*Math.PI/2)*215,Math.sin(a*Math.PI/2)*215).map((v,i)=>v-c[i])));this.size=sz;const cs=Math.max(10,sz*2/9),step=Math.max(2,cs/9);
+    for(let y=c[1]-sz*1.1;y<c[1]+sz*1.1;y+=step)for(let x=c[0]-sz*1.1;x<c[0]+sz*1.1;x+=step){if(x<9||y<9||x>L.w-10||y>L.h-10)continue;const b=app(hi,x,y);if(Math.hypot(b[0],b[1])>214)continue;const X=x|0,Y=y|0;let xx=0,yy=0,xy=0;for(let j=-4;j<=4;j++)for(let i=-4;i<=4;i++){const k=(Y+j)*L.w+X+i,gx=(L.g[k+1]-L.g[k-1])/2,gy=(L.g[k+L.w]-L.g[k-L.w])/2;xx+=gx*gx;yy+=gy*gy;xy+=gx*gy}
+      const e=(xx+yy-Math.sqrt((xx-yy)**2+4*xy*xy))/2,key=(x/cs|0)+','+(y/cs|0),o=cells.get(key)||[];o.push([X,Y,e]);cells.set(key,o)}
+    this.pt=[];for(const o of cells.values()){o.sort((a,b)=>b[2]-a[2]);const a=o[0];if(a[2]<250)continue;this.pt.push(a);const z=o.find(q=>q[2]>300&&Math.hypot(q[0]-a[0],q[1]-a[1])>9);if(z)this.pt.push(z)}
+    this.tp=pyr.map((L,l)=>this.pt.map(([x,y])=>{const f=1<<l,t=new Float32Array((2*PR+1)**2);let m=0,k=0;for(let j=-PR;j<=PR;j++)for(let i=-PR;i<=PR;i++){const v=gs(L,(x+.5)/f-.5+i,(y+.5)/f-.5+j);t[k++]=v;m+=v}m/=k;let s=0;for(let i=0;i<k;i++){t[i]-=m;s+=t[i]*t[i]}t.sd=Math.sqrt(s);return t}))}
+  // D0: Startwert Startbild -> aktuelles Bild. Liefert {D, inl} oder null
+  track(pyr,D0,top=3){
+    let D=D0,n=this.pt.length,res=null;if(n<10)return null;
+    for(let l=top;l>=0;l--){const L=pyr[l],f=1<<l,src=[],dst=[],lost=[];
+      for(let p=0;p<n;p++){const t=this.tp[l][p];if(t.sd<20)continue;const[x0,y0]=this.pt[p],S=2*PR+1,cx=(x0+.5)/f-.5,cy=(y0+.5)/f-.5,ux=new Float32Array(S*S),uy=new Float32Array(S*S);let k=0,out=false;
+        for(let j=-PR;j<=PR;j++)for(let i=-PR;i<=PR;i++){const q=app(D,(cx+i+.5)*f-.5,(cy+j+.5)*f-.5);ux[k]=(q[0]+.5)/f-.5;uy[k++]=(q[1]+.5)/f-.5}
+        let dx=0,dy=0,cc=0;const V=new Float32Array(S*S),lim=l===top?7:4;
+        for(let it=0;it<7;it++){let m=0;for(k=0;k<S*S;k++){const v=gs(L,ux[k]+dx,uy[k]+dy);if(v<0){out=true;break}V[k]=v;m+=v}if(out)break;m/=S*S;let s=0,c=0;for(k=0;k<S*S;k++){V[k]-=m;s+=V[k]*V[k];c+=V[k]*t[k]}s=Math.sqrt(s)||1;cc=c/s/t.sd;const g=s/t.sd;
+          let a=0,b=0,d=0,e=0,h=0;for(let j=1;j<S-1;j++)for(let i=1;i<S-1;i++){k=j*S+i;const gx=(V[k+1]-V[k-1])/2,gy=(V[k+S]-V[k-S])/2,r=t[k]*g-V[k];a+=gx*gx;b+=gx*gy;d+=gy*gy;e+=gx*r;h+=gy*r}
+          const q=a*d-b*b;if(q<1e-3*(a+d)*(a+d)*.05||a+d<1){out=true;break}const X=(d*e-b*h)/q,Y=(a*h-b*e)/q;/* Gitter ist gegen das Bild kaum verdreht */dx+=X;dy+=Y;if(Math.abs(dx)>lim||Math.abs(dy)>lim){out=true;break}if(X*X+Y*Y<4e-4)break}
+        if(out||cc<(l?.7:.8))continue;const c=(S*S-1)/2;src.push([x0,y0]);dst.push([(ux[c]+dx+.5)*f-.5,(uy[c]+dy+.5)*f-.5])}
+      if(src.length<8){if(l===0)return null;continue}
+      const tol=l?1.2*f:1;let bi=-1,bD=null,seed=7;const rnd=m=>(seed=(seed*16807)%2147483647)%m,cnt=H=>{let c=0;for(let i=0;i<src.length;i++){const q=app(H,...src[i]);if(Math.abs(q[0]-dst[i][0])+Math.abs(q[1]-dst[i][1])<tol*1.4)c++}return c};
+      bi=cnt(D);bD=D;
+      for(let it=0;it<70;it++){const id=[rnd(src.length),rnd(src.length),rnd(src.length),rnd(src.length)];if(new Set(id).size<4)continue;const H=homography(id.map(i=>src[i]),id.map(i=>dst[i]));if(!H)continue;const c=cnt(H);if(c>bi){bi=c;bD=H}if(bi>src.length*.85)break}
+      if(bi<8){if(l===0)return null;continue}
+      const k4=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>app(this.Hb,a*200,b*200)); // schwache Bindung an den Vorwert haelt teilverdeckte Lagen stabil
+      for(let it=0;it<4;it++){const ws=[],s=[...src,...k4],d=[...dst,...k4.map(q=>app(it?bD:D,...q))];for(let i=0;i<src.length;i++){const q=app(bD,...src[i]),e=Math.hypot(q[0]-dst[i][0],q[1]-dst[i][1])/tol;ws.push(e<2?(1-e*e/4)**2:0)}for(let i=0;i<4;i++)ws.push(.03);const H=fitH(s,d,ws,pyr[0].w);if(H)bD=H}
+      D=bD;if(l===0){let c=0,e=0;for(let i=0;i<src.length;i++){const q=app(D,...src[i]),r=Math.hypot(q[0]-dst[i][0],q[1]-dst[i][1]);if(r<tol){c++;e+=r*r}}res={D,inl:c/n,n:c,rms:Math.sqrt(e/Math.max(1,c))}}
     }
-    const r=findDart(this.ref,cur,w,h,this.geo);
-    this.last=r;
-    if(r.area>board*.13){this.cb.state?.('blocked');return} // Person oder Hand im Bild
-    this.hand=false;
-    if(!r.tip){if(this.darts.length&&this.cb.state)this.cb.state('ready');return}
-    if(!r.ok)return;
-    if(this.darts.length>=6){this.ref=cur;return}
-    r.unsure=r.wire<2||r.len<.75||r.len>1.4||r.area<900&&this.darts.length>0||this.darts.some(d=>Math.hypot(d.board[0]-r.board[0],d.board[1]-r.board[1])<9);
-    this.ref=cur;this.darts.push(r);this.minArea=Math.min(this.darts.length>1?this.minArea:1e9,r.area);this.fullArea=areaTo(this.empty);
-    r.v=this.toVideo(r.tip);r.vt=this.toVideo(r.tail);this.cb.dart?.(r);
+    return res}
+}
+
+/* ---- Heranzoomen: Stelle um die Spitze in voller Kameraaufloesung, entlang des Darts gedreht ---- */
+function zoomStrip(fs,hi,tip,th,u0,u1,vr,st){ // Pixelmass der festen Ansicht; gibt RGB-Streifen zurueck
+  const nu=Math.round((u1-u0)/st)+1,nv=Math.round(2*vr/st)+1,o=new Float32Array(nu*nv*3),C=Math.cos(th),S=Math.sin(th),q=[0,0,0];
+  for(const f of fs){const m=mul(f.H,hi);let k=0;for(let j=0;j<nv;j++){const v=-vr+j*st;for(let i=0;i<nu;i++,k+=3){const u=u0+i*st,p=app(m,tip[0]+C*u-S*v,tip[1]+S*u+C*v);sampleFrame(f,p[0],p[1],q);if(q[0]<0)continue;o[k]+=q[0]/fs.length;o[k+1]+=q[1]/fs.length;o[k+2]+=q[2]/fs.length}}}
+  return{o,nu,nv}}
+/* ---- Zustandsautomat ueber dem Videostrom ----
+   Alles laeuft in einer festen Ansicht der Scheibe: jedes Kamerabild wird erst auf diese Ansicht umgerechnet,
+   deshalb stoert es nicht, wenn die Kamera wackelt oder verrutscht. */
+const TW=640,MG=80;
+const hgray=(d,n)=>{const g=new Float32Array(n);for(let i=0,j=0;i<n;i++,j+=4)g[i]=d[j]*.3+d[j+1]*.59+d[j+2]*.11;return g};
+class Tracker{
+  constructor(cb){this.cb=cb;const c=()=>{const e=document.createElement('canvas');return[e,e.getContext('2d',{willReadFrequently:true})]};[this.tc,this.tx]=c();[this.rc,this.rx]=c();[this.fc,this.fx]=c();this.rho=[];this.dl=[];this.h=null;this.reset()}
+  reset(){this.empty=this.ref=null;this.prev=null;this.still=0;this.state='init';this.hand=false;this.moved=true;this.darts=[];this.wait=false;this.fr=[];this.base=0;this.bad=0;this.badAt=0;this.cover=0;this.virgin=true;this.odd=0;this.sAt=0;this.cand=null}
+  /* pts: Eichpunkte im Video. keep: Spielstand der Scheibe behalten (nur neue Ansicht) */
+  setCal(pts,W,H,v,keep){
+    const old=keep&&this.geo?{geo:this.geo,darts:this.darts}:null;this.W=W;this.H=H;this.view(pts);
+    if(old){this.lock=null;this.prev=null;this.fr=[];this.still=0;this.moved=true;this.rebase=true;
+      if(this.empty)this.emptyC=warp([this.empty],this.geo.hi,this.w,this.hh);this.ref=null;
+      for(const d of this.darts)this.place(d)}
+    else{this.reset();this.lock=null;this.q0=null}
+    if(v)this.anchor(v);
+  }
+  view(pts){
+    const W=this.W,H=this.H;this.pts=pts;this.h=fromPoints(pts);this.Hv=this.h;const pose=this.pose=poseFrom(this.h,W,H),r=roiOf(this.h,W,H,pose),s=this.s=Math.min(1.25,760/Math.max(r.w,r.h));this.roi=r;
+    const w=this.w=Math.round(r.w*s),hh=this.hh=Math.round(r.h*s),M=[s,0,-r.x*s,0,s,-r.y*s,0,0,1],hr=mul(M,this.h),c=app(hr,0,0),e=app(hr,100,0),g=app(hr,0,100);
+    const hi=inv(hr),geo=this.geo={hr,hi,pxmm:Math.sqrt(Math.abs((e[0]-c[0])*(g[1]-c[1])-(e[1]-c[1])*(g[0]-c[0])))/100,proj:(x,y,z)=>{const p=pose.proj(x,y,z);return[(p[0]-r.x)*s,(p[1]-r.y)*s]}};
+    // nur dort suchen, wo ein steckender Dart ueberhaupt zu sehen sein kann
+    const zi=[75,150].map(z=>{const q=[[-150,-150],[150,-150],[150,150],[-150,150]];return homography(q.map(([x,y])=>geo.proj(x,y,z)),q)}),Z=geo.zone=new Uint8Array(w*hh);
+    for(let y=0,k=0;y<hh;y++)for(let x=0;x<w;x++,k++){let b=app(hi,x,y);if(b[0]*b[0]+b[1]*b[1]<52900){Z[k]=1;continue}b=app(zi[0],x,y);if(b[0]*b[0]+b[1]*b[1]<38000){Z[k]=1;continue}b=app(zi[1],x,y);if(b[0]*b[0]+b[1]*b[1]<34000)Z[k]=1}
+    // Raster fuer die Bewegungsmessung, nur auf der Scheibe
+    this.mg=[];for(let j=0;j<MG;j++)for(let i=0;i<MG;i++){const x=(i+.5)/MG*460-230,y=(j+.5)/MG*460-230;if(x*x+y*y<230*230)this.mg.push([x,y])}
+  }
+  place(d){const a=app(this.geo.hr,...d.board),b=this.geo.proj(...d.tailB,d.tz);d.tip=a;d.tail=b}
+  gray(v){const f=this.tf=TW/Math.max(this.W,this.H),w=Math.round(this.W*f),h=Math.round(this.H*f);if(this.tc.width!==w||this.tc.height!==h){this.tc.width=w;this.tc.height=h}this.tx.imageSmoothingQuality='medium';this.tx.drawImage(v,0,0,w,h);const d=this.tx.getImageData(0,0,w,h);this.small=d;return pyramid(hgray(d.data,w*h),w,h)}
+  // Startbild fuer die Verfolgung setzen; Hv = Lage der Scheibe in genau diesem Bild
+  anchor(v,pyr){pyr=pyr||this.gray(v);const f=this.tf;this.lock=new Lock(pyr,mul([f,0,f/2-.5,0,f,f/2-.5,0,0,1],this.Hv));this.aH=this.lock.Hb;this.D=[1,0,0,0,1,0,0,0,1];this.good=1}
+  get scale(){return[1/this.tf,0,(.5-this.tf/2)/this.tf,0,1/this.tf,(.5-this.tf/2)/this.tf,0,0,1]}
+  raw(v){const H=this.Hv,W=this.W,Q=this.H;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const m=mul(H,this.geo.hi);for(const[x,y]of[[0,0],[this.w,0],[this.w,this.hh],[0,this.hh]]){const p=app(m,x,y);x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}
+    x0=Math.max(0,Math.floor(x0)-1);y0=Math.max(0,Math.floor(y0)-1);x1=Math.min(W,Math.ceil(x1)+2);y1=Math.min(Q,Math.ceil(y1)+2);const w=Math.max(8,x1-x0),h=Math.max(8,y1-y0);if(this.rc.width<w||this.rc.height<h){this.rc.width=Math.max(w,this.rc.width);this.rc.height=Math.max(h,this.rc.height)}
+    this.rx.drawImage(v,x0,y0,w,h,0,0,w,h);return{d:this.rx.getImageData(0,0,w,h).data,x:x0,y:y0,w,h,H:[...H]}}
+  // Scheibe im ganzen Bild neu suchen (nach starkem Verrutschen)
+  search(v){const W=this.W,H=this.H,f=Math.min(1,960/Math.max(W,H)),w=Math.round(W*f),h=Math.round(H*f);this.fc.width=w;this.fc.height=h;this.fx.drawImage(v,0,0,w,h);const r=autoCalibrate(this.fx.getImageData(0,0,w,h).data,w,h);return r&&r.score>.42?{pts:r.pts.map(([x,y])=>[x/f,y/f]),score:r.score}:null}
+  tick(v,now=performance.now()){
+    if(!this.h)return;const pyr=this.gray(v);if(!this.lock){this.anchor(v,pyr);return}
+    // 1. Lage verfolgen
+    const t=this.lock.track(pyr,this.D),ok=t&&t.inl>.28&&t.n>=12;this.inl=t?t.inl:0;
+    if(!ok){this.still=0;this.moved=true;this.fr=[];this.hand=true;this.prev=null;if(!this.bad)this.badAt=now;this.bad=1;
+      if(now-this.badAt>600&&now-this.sAt>650){this.sAt=now;const r=this.search(v);
+        if(r){const c=this.cand;this.cand=r;if(c&&Math.max(...r.pts.map((p,i)=>Math.hypot(p[0]-c.pts[i][0],p[1]-c.pts[i][1])))<this.W*.006){
+          // gefunden: zuerst als verschobene bekannte Ansicht probieren, sonst neue Ansicht mit allen bekannten Darts
+          const f=this.tf,Hs=mul([f,0,f/2-.5,0,f,f/2-.5,0,0,1],fromPoints(r.pts)),t2=this.lock.track(pyr,mul(Hs,inv(this.lock.Hb)),1);
+          this.cand=null;this.bad=0;if(t2&&t2.inl>.4){this.D=t2.D;this.update()}else this.setCal(r.pts,this.W,this.H,v,true);this.cb.moved?.(this.pts,this.Hv);this.cb.state?.('ready');return}}
+        else this.cand=null}
+      if(now-this.badAt>9000)this.cb.state?.('lost');return}
+    if(this.bad){this.bad=0;this.cand=null;this.cb.state?.('ready')}
+    if(t.inl<.55)this.hand=true;
+    {let o=0;for(let i=0;i<16;i++){const p=app(this.lock.now||this.lock.Hb,Math.sin(i*Math.PI/8)*172,Math.cos(i*Math.PI/8)*172),L=pyr[0];if(p[0]<0||p[1]<0||p[0]>L.w||p[1]>L.h)o=1}this.cut=o}
+    this.D=t.D;this.update();this.cb.track?.(this.Hv);
+    // 2. Bewegung in der stabilisierten Ansicht
+    const L=pyr[1],m=this.lock.now,a=new Float32Array(this.mg.length),e=new Float32Array(this.mg.length);let k=0,g=0;this.mg.forEach(([x,y],i)=>{const p=app(m,x,y);const x0=(p[0]+.5)/2-.5,y0=(p[1]+.5)/2-.5;a[i]=Math.max(0,gs(L,x0,y0));e[i]=15+.4*(Math.abs(gs(L,x0+1,y0)-gs(L,x0-1,y0))+Math.abs(gs(L,x0,y0+1)-gs(L,x0,y0-1)))}); // an harten Kanten mehr Toleranz
+    const pv=this.prev;this.prev=a;if(!pv)return;for(let i=0;i<a.length;i++)g+=a[i]-pv[i];g/=a.length;for(let i=0;i<a.length;i++)if(Math.abs(a[i]-pv[i]-g)>e[i])k++;const mv=this.mv=k/a.length;
+    if(mv<.03)this.base+=(mv-this.base)*.06;
+    if(mv>Math.min(.02,.003+this.base*2)){this.still=0;this.moved=true;this.fr=[];if(mv>.07)this.hand=true;return}
+    this.still++;if(this.still<3)return;if(!this.moved&&this.still%12)return;
+    // 3. ruhige Bilder in voller Aufloesung sammeln
+    this.fr.push(this.raw(v));if(this.fr.length<3&&this.moved)return;
+    const fs=this.fr;this.fr=[];const was=this.moved;this.moved=false;this.settled(fs,was,v,pyr,now);
+  }
+  update(){const l=this.lock;l.now=mul(this.D,l.Hb);this.Hv=mul(this.scale,l.now);const w=this.Hv[8];this.Hv=this.Hv.map(q=>q/w);this.pts=CAL.map(([x,y])=>app(this.Hv,x,y))}
+parallax(){return this.par(this.refEye)}
+par(b){const a=poseFrom(this.Hv,this.W,this.H).eye;if(!b)return 0;return 100*Math.acos(Math.min(1,(a[0]*b[0]+a[1]*b[1]+a[2]*b[2])/Math.hypot(...a)/Math.hypot(...b)))} // Blickwinkel-Aenderung, 1 Grad = 1,7
+  canon(fs){return warp(fs,this.geo.hi,this.w,this.hh)}
+  setRef(fs,cur){this.ref={fs,c:cur};this.refEye=poseFrom(this.Hv,this.W,this.H).eye}
+  setEmpty(fs,cur){this.empty=fs[0];this.emptyC=cur;this.setRef(fs,cur)}
+  // Eichung an der ruhigen Scheibe nachziehen
+  recal(cur,v,pyr){
+    const F=precise(cur,this.w,this.hh,this.geo.hr);this.fine=F&&{n:F.n,rms:F.rms,part:F.part};if(!F||F.part<.3||F.rms>1.6)return false;
+    const p=CAL.map(([x,y])=>app(this.geo.hr,x,y)),q=CAL.map(([x,y])=>app(F.h,x,y)),sh=Math.max(...q.map((q,i)=>Math.hypot(q[0]-p[i][0],q[1]-p[i][1])));this.q0=1;
+    if(sh>.3&&sh<16){const E=mul(this.geo.hi,F.h);// E: neue Board-mm -> bisherige Board-mm
+      this.Hv=mul(this.Hv,E);const w=this.Hv[8];this.Hv=this.Hv.map(q=>q/w);this.view(CAL.map(([x,y])=>app(this.Hv,x,y)));this.anchor(v,pyr);this.cb.moved?.(this.pts,this.Hv);return'new'}
+    this.anchor(v,pyr);return true}
+areaOf(D,rm=0){ // nur flaechige Aenderungen zaehlen, feine Kantenreste vom Nachfuehren nicht
+    const t=thr(D),z=this.geo.zone,w=this.w,h=this.hh;let c=0;for(let y=1;y<h-1;y++)for(let x=1,i=y*w+1;x<w-1;x++,i++)if(D[i]>t&&z[i]&&D[i-1]>t&&D[i+1]>t&&D[i-w]>t&&D[i+w]>t){if(rm){const b=app(this.geo.hi,x,y);if(b[0]*b[0]+b[1]*b[1]>rm*rm)continue}c++}return c/this.geo.pxmm**2}
+  // Verschwindet hier etwas (Dart gezogen) oder kommt etwas dazu? Vergleich mit den typischen Farben der Felder
+  removal(px,A,B){const g=this.geo.hi,w=this.w,cl=[[],[],[],[]],K=p=>{const[x,y]=app(g,p%w,p/w|0),r=Math.hypot(x,y);if(r>168||r<17)return-1;const a=(Math.atan2(x,-y)*180/Math.PI+369)%360,e=Math.floor(a/18)%2,o=a%18;if(o<1.5||o>16.5||Math.abs(r-99)<2||Math.abs(r-107)<2||Math.abs(r-162)<2)return-1;return(r>99&&r<107||r>162)?2+e:e};
+    for(let p=0;p<w*this.hh;p+=97){const k=K(p);if(k>=0)cl[k].push(p)}
+    const mc=I=>cl.map(q=>q.length?[0,1,2].map(c=>median(q.map(p=>I[p*4+c]))):[0,0,0]),ma=mc(A),mb=mc(B);let a=0,b=0,n=0;for(const p of px){const k=K(p);if(k<0)continue;n++;for(let c=0;c<3;c++){a+=Math.abs(A[p*4+c]-ma[k][c]);b+=Math.abs(B[p*4+c]-mb[k][c])}}
+    return n>30&&n>px.length*.3?b<a*.7:null}
+  // Reiner Schatten (oder verschwundener Schatten): alle Farbkanaele aendern sich im selben Verhaeltnis
+  shadowy(px,A,B){let n=0,s=0;for(const p of px){const i=p*4,t=A[i]+A[i+1]+A[i+2],u=B[i]+B[i+1]+B[i+2];if(Math.max(t,u)<150)continue;n++;const q=u/Math.max(1,t);if(q>.38&&q<2.6&&Math.abs(B[i]-A[i]*q)+Math.abs(B[i+1]-A[i+1]*q)+Math.abs(B[i+2]-A[i+2]*q)<14+Math.max(t,u)*.035)s++}return n>px.length*.25&&s>n*.72}
+  // Pixel rund um bekannte Darts ausblenden (nach Verrutschen erscheinen sie leicht versetzt)
+  shield(mm){const s=new Uint8Array(this.w*this.hh);for(const d of this.darts){const[x0,y0]=d.tip,[x1,y1]=d.tail,l=Math.hypot(x1-x0,y1-y0)||1;const n=Math.ceil(l/2);for(let i=-2;i<=n+3;i++){const X=x0+(x1-x0)*i/n,Y=y0+(y1-y0)*i/n,r=(i>n*.55?20:5+mm)*this.geo.pxmm;for(let y=Math.max(0,Y-r|0);y<Math.min(this.hh,Y+r);y++)for(let x=Math.max(0,X-r|0);x<Math.min(this.w,X+r);x++)s[y*this.w+x]=1}}return s}
+  /* Spitze verdeckt (Dart steckt hinter einem anderen): Der Schatten des Darts beginnt genau an der Einstichstelle.
+     Schnittpunkt von Dartachse und Schattenlinie suchen; ohne brauchbaren Schatten hilft die bisher gemessene Dartlaenge. */
+  behind(r,A,B){
+    const k=this.geo.pxmm,w=this.w,h=this.hh,rho=this.rho.length>2?median(this.rho):.92;
+    if(!r.hidden&&!r.poor&&r.len>.78*rho){if(!this.darts.length||r.len<1.2*rho){this.rho.push(r.len);if(this.rho.length>15)this.rho.shift()}return}
+    r.poor=true;const[C,S]=r.axis,[x0,y0]=r.tip,own=new Uint8Array(w*h);for(const p of r.big)own[p]=1;
+    const sh=(x,y)=>{x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=w||y>=h)return-1;const p=y*w+x;if(own[p]||this.known&&this.known[p])return-1;const i=p*4,a=A[i],b=A[i+1],c=A[i+2],t=a+b+c;if(t<110)return-1;const q=(B[i]+B[i+1]+B[i+2])/t;if(q>.95||q<.4)return 0;return Math.abs(B[i]-a*q)+Math.abs(B[i+1]-b*q)+Math.abs(B[i+2]-c*q)<16+t*.03?Math.min(1,(1-q)*7):0};
+    let best={v:0};const smax=Math.min(48*k,Math.max(12*k,(1.25*rho-r.len)*r.L)),line=(x,y,c,z,a,b)=>{let s=0,n=0;for(let u=a;u<=b;u+=1.5*k){const q=sh(x+c*u,y+z*u);if(q>=0){s+=q;n++}}return n>=5?s/n:n>2&&b<16*k?s/n:-1};
+    for(let s=-3*k;s<=smax;s+=k){const x=x0-C*s,y=y0-S*s;for(let f=0;f<360;f+=4){const t=f*Math.PI/180,c=Math.cos(t),z=Math.sin(t);if(Math.abs(c*S-z*C)<.3)continue;const m=line(x,y,c,z,3*k,48*k);if(m<.35)continue;const e=5.5*k,l=Math.max(0,line(x-z*e,y+c*e,c,z,6*k,40*k)),q=Math.max(0,line(x+z*e,y-c*e,c,z,6*k,40*k)),bk=Math.max(0,line(x,y,-c,-z,2*k,14*k)),v=m-(l+q)*.4-bk*.7;if(v>best.v)best={v,s}}}
+    let s=null;if(best.v>.3){s=best.s;r.via='shadow'}else if(r.hidden||r.len<.6*rho){s=Math.max(0,Math.min(48*k,(rho-r.len)*r.L));r.via='length'}
+    if(s===null)return;r.tip=[x0-C*s,y0-S*s];r.board=app(this.geo.hi,...r.tip);r.len+=s/Math.max(1,r.L);r.seg=score(...r.board);r.wire=wireDist(...r.board);if(r.via==='shadow'&&r.wire>3.5&&r.len>.75*rho&&r.len<1.25*rho)r.poor=false}
+  solid(){const s=new Uint8Array(this.w*this.hh);for(const d of this.darts)for(const p of d.px)s[p]=1;return s}
+  gone(d,E){ // Anteil des Darts, der noch zu sehen ist
+    if(this.par(d.eye)<1.5){let s=0;for(const p of d.px)s+=E[p];return s/d.px.length/d.str}
+    // Kamera steht inzwischen anders: der Dart ragt heraus und erscheint versetzt, also dort nachsehen, wo er jetzt sein muss
+    const m=mul(this.geo.hr,inv(this.Hv)),P=poseFrom(this.Hv,this.W,this.H),[x0,y0]=app(m,...P.proj(...d.board,0)),[x1,y1]=app(m,...P.proj(...d.tailB,d.tz)),l=Math.hypot(x1-x0,y1-y0)||1,t=thr(E),k=this.geo.pxmm,nx=-(y1-y0)/l,ny=(x1-x0)/l;let n=0,c=0;
+    for(let u=.08*l;u<l;u+=2){let hit=false;const r=(u>l*.6?14:6)*k;for(let v=-r;v<=r&&!hit;v+=1.5){const x=Math.round(x0+(x1-x0)*u/l+nx*v),y=Math.round(y0+(y1-y0)*u/l+ny*v);if(x>=0&&y>=0&&x<this.w&&y<this.hh&&E[y*this.w+x]>t)hit=true}n++;if(hit)c++}return c/Math.max(1,n)}
+  settled(fs,was,v,pyr,now){
+    const w=this.w,h=this.hh,cur=this.canon(fs);let late=false;
+    if(this.rebase){ // neue Ansicht nach starkem Verrutschen
+      this.rebase=false;const r=this.recal(cur,v,pyr);if(r==='new'){if(this.empty)this.emptyC=warp([this.empty],this.geo.hi,this.w,this.hh);this.darts.forEach(d=>this.place(d));this.moved=true;this.rebase='x';return}}
+    if(!this.empty){if(this.q0===null){const r=this.recal(cur,v,pyr);if(r==='new'&&!this.once){this.once=1;this.moved=true;return}}this.once=0;this.setEmpty(fs,cur);this.state='ready';this.cb.state?.('ready');return}
+    if(!this.ref){ // Ansicht gewechselt: bekannte Darts neu einmessen
+      this.setRef(fs,cur);const E=diff(this.emptyC,cur,w,h);for(const d of this.darts)if(this.gone(d,E)>.5)this.maskOf(d,E);
+      if(this.state!=='pull'&&!this.wait)late=true}
+    if(this.darts.length?this.parallax()>9:this.par(this.refEye)>14){this.setCal(this.pts,this.W,this.H,null,true);this.anchor(v,pyr);this.cb.moved?.(this.pts,this.Hv);return}
+    const board=Math.PI*170*170,D=diff(late?this.emptyC:this.ref.c,cur,w,h);let par=0,skip=null;
+    if(this.darts.length){par=this.parallax();
+      const E=diff(this.emptyC,cur,w,h),vis=this.darts.map(d=>this.gone(d,E)),left=vis.filter(q=>q>.4).length,e=this.areaOf(E);this.e=e;this.vis=vis;
+      const onb=this.darts.some((d,i)=>vis[i]>.4&&Math.hypot(...d.board)<172);
+      if(!left||e<100||(!onb&&(this.state==='pull'||this.hand)&&this.areaOf(E,172)<90)){ // alle bekannten Darts sind weg
+        const lim=Math.max(150,Math.min(500,this.minArea*.45));
+        if(e<lim||(this.goneAt&&now-this.goneAt>1400&&e<board*.13)){this.goneAt=0;const n=this.darts.length,q=this.wait;this.darts=[];this.hand=this.wait=false;this.state='ready';this.virgin=e>=lim;this.setEmpty(fs,cur);const r=this.recal(cur,v,pyr);if(r==='new'){this.empty=null;this.moved=true}
+          if(q)this.cb.state?.('ready');else this.cb.takeout?.(n);return}
+        if(!this.goneAt)this.goneAt=now;this.moved=true;this.cb.state?.('pull');return}
+      this.goneAt=0;
+      if(left<vis.length&&(this.hand||this.state==='pull')){this.state='pull';this.setRef(fs,cur);this.hand=false;this.cb.state?.('pull');return}
+      if(this.state==='pull'||this.wait){this.setRef(fs,cur);this.cb.state?.('pull');return}
+      if(par>1.2||late)skip=this.shield(late?9:par*1.3);
+    }
+    this.known=this.darts.length?this.solid():null;let dd=D;const found=[];let blocked=false,mask=skip,rest=null;
+    for(let k=0;k<3;k++){let r=findDart(dd,w,h,this.geo,mask,this.known);
+      if(late&&(r.area>board*.13||r.tip&&!r.ok)){ // Wand und Scheibenrand sind gegen das alte Leerbild versetzt: nur die Scheibe selbst ansehen
+        const s=mask?new Uint8Array(mask):new Uint8Array(w*h);for(let y=0,q=0;y<h;y++)for(let x=0;x<w;x++,q++){const b=app(this.geo.hi,x,y);if(b[0]*b[0]+b[1]*b[1]>48000)s[q]=1}mask=s;r=findDart(dd,w,h,this.geo,mask,this.known)}rest=r;if(!k)this.last=r;
+      if(r.area>board*.13){blocked=true;break}if(!r.tip)break;
+      if(!r.ok){if(k===0)this.weird=r;break}
+      // Pixel dieses Darts entfernen und nachsehen, ob gleichzeitig ein zweiter dazugekommen ist
+      const s=mask?new Uint8Array(mask):new Uint8Array(w*h),[x0,y0]=r.tip,[x1,y1]=r.tail,n=Math.max(2,Math.hypot(x1-x0,y1-y0)/2|0);for(let i=-3;i<=n+4;i++){const X=x0+(x1-x0)*i/n,Y=y0+(y1-y0)*i/n,q=(i>n*.5?24:9)*this.geo.pxmm;for(let y=Math.max(0,Y-q|0);y<Math.min(h,Y+q);y++)for(let x=Math.max(0,X-q|0);x<Math.min(w,X+q);x++)s[y*w+x]=1}
+      for(const p of r.big)s[p]=1;mask=s;
+      if(this.shadowy(r.big,late?this.emptyC:this.ref.c,cur))continue;
+      if(!this.darts.length&&this.removal(r.big,this.ref.c,cur)){this.reEmpty=true;continue}
+      found.push(r)}
+    if(blocked){ // jemand steht im Bild; bleibt es dabei, obwohl die Scheibe gut zu sehen ist, war es nur ein Lichtwechsel
+      this.hand=true;this.odd=this.odd||now;this.moved=true;this.still=0;if(now-this.odd>2500&&this.inl>.8){this.odd=0;this.setRef(fs,cur);if(!this.darts.length)this.setEmpty(fs,cur)}else if(now-this.odd>6000)this.cb.state?.('blocked');return}
+    this.odd=0;
+    if(this.reEmpty){this.reEmpty=false;if(!found.length){this.setEmpty(fs,cur);const r=this.recal(cur,v,pyr);if(r==='new'){this.empty=null;this.moved=true}this.cb.cleared?.();this.cb.state?.('ready');return}}
+    if(!found.length){this.hand=false;
+      if(rest.area<60||!was){if(rest.area<60||++this.stuck>=3){this.stuck=0;if(!this.darts.length&&rest.area<200){this.setEmpty(fs,cur);if(!was&&(this.calm=(this.calm||0)+1)%8===0){const r=this.recal(cur,v,pyr);if(r==='new'){this.empty=null;this.moved=true}}}else this.setRef(fs,cur)}}
+      else if(par>3)this.setRef(fs,cur);
+      this.cb.state?.('ready');return}
+    this.hand=false;if(!this.darts.length)this.virgin=false;
+    const E=diff(this.emptyC,cur,w,h);
+    for(const r of found){if(this.darts.length>=6)break;this.zoom(r,late?[this.empty]:this.ref.fs,fs);this.behind(r,late?this.emptyC:this.ref.c,cur);
+      r.unsure=r.wire<1.6||r.len<.75||r.len>1.4||r.poor||this.darts.some(d=>Math.hypot(d.board[0]-r.board[0],d.board[1]-r.board[1])<7&&r.wire<4);
+      this.maskOf(r,E);r.tz=130;const q=[r.tail[0],r.tail[1]];r.tailB=this.liftInv(q,r.tz);
+      this.darts.push(r);this.minArea=Math.min(this.darts.length>1?this.minArea:1e9,r.area);r.m=r.big=null;r.v=app(this.Hv,...r.board);r.vt=app(mul(this.Hv,this.geo.hi),...r.tail);this.cb.dart?.(r)}
+    this.setRef(fs,cur);
+  }
+  liftInv(p,z){const q=[[-150,-150],[150,-150],[150,150],[-150,150]];return app(homography(q.map(([x,y])=>this.geo.proj(x,y,z)),q),...p)}
+  maskOf(d,E){const px=[],[x0,y0]=d.tip,[x1,y1]=d.tail,l=Math.hypot(x1-x0,y1-y0)||1,C=(x1-x0)/l,S=(y1-y0)/l,k=this.geo.pxmm,t=thr(E);for(let u=0;u<=l+4*k;u+=1)for(let q=-(u>l*.65?16:3)*k;q<=(u>l*.65?16:3)*k;q+=1){const x=Math.round(x0+C*u-S*q),y=Math.round(y0+S*u+C*q);if(x<0||y<0||x>=this.w||y>=this.hh)continue;const p=y*this.w+x;if(E[p]>t)px.push(p)}
+    let s=0;for(const p of px)s+=E[p];d.px=px.length?px:[0];d.str=Math.max(20,s/d.px.length);d.eye=poseFrom(this.Hv,this.W,this.H).eye}
+  // Spitze in voller Aufloesung nachmessen: Streifen entlang des Darts aus mehreren Einzelbildern gemittelt
+  zoom(r,ref,cur){
+    const k=this.geo.pxmm,st=.33*k,hi=this.geo.hi,[C0,S0]=r.axis,L=Math.max(r.L,30*k),u0=-34*k,u1=Math.min(62*k,L*.62),vr=8.5*k;let th=Math.atan2(S0,C0),tip=r.tip,best=null;
+    for(let pass=0;pass<2;pass++){
+      const A=zoomStrip(ref,hi,tip,th,u0,u1,vr,st),B=zoomStrip(cur,hi,tip,th,u0,u1,vr,st),{nu,nv}=A,mid=(nv-1)/2,side=5.2*k/st,i0=Math.round(-u0/st);
+      // Licht an den Raendern des Streifens angleichen
+      const g=[1,1,1];for(let c=0;c<3;c++){const q=[];for(let j=0;j<nv;j++)if(Math.abs(j-mid)>side)for(let i=0;i<i0+12*k/st;i+=2){const a=A.o[(j*nu+i)*3+c];if(a>35)q.push(B.o[(j*nu+i)*3+c]/a)}if(q.length>40)g[c]=Math.min(1.5,Math.max(.6,median(q)))}
+      const d=new Float32Array(nu*nv);for(let i=0;i<nu*nv;i++){const a=A.o[i*3]*g[0],b=A.o[i*3+1]*g[1],e=A.o[i*3+2]*g[2],x=B.o[i*3],y=B.o[i*3+1],z=B.o[i*3+2];let m=Math.max(Math.abs(x-a),Math.abs(y-b),Math.abs(z-e));
+        if(a+b+e>150&&x<a&&y<b&&z<e+2){const q=(x+y+z)/(a+b+e);if(Math.abs(x-a*q)+Math.abs(y-b*q)+Math.abs(z-e*q)<9+m*.12)m*=.2}d[i]=m} // gleichmaessig dunkler: Schatten
+      const sm=(u,v)=>{const X=u|0,Y=v|0;if(u<0||v<0||X>=nu-1||Y>=nv-1)return 0;const a=u-X,b=v-Y,i=Y*nu+X;return(d[i]*(1-a)+d[i+1]*a)*(1-b)+(d[i+nu]*(1-a)+d[i+nu+1]*a)*b};
+      // Verdeckung durch bereits steckende Darts
+      const occ=new Uint8Array(nu);const Ct=Math.cos(th),St=Math.sin(th);if(this.known)for(let i=0;i<nu;i++){let c=0;for(const v of[-1,0,1]){const u=u0+i*st,x=Math.round(tip[0]+Ct*u-St*v*k),y=Math.round(tip[1]+St*u+Ct*v*k);if(x>=0&&y>=0&&x<this.w&&y<this.hh&&this.known[y*this.w+x])c++}if(c>=2)occ[i]=1}
+      // beste gerade Linie: Neigung, Versatz, Endpunkt
+      const nz=(()=>{const q=[];for(let i=0;i<i0;i+=2)for(const v of[mid-side*1.15,mid+side*1.15])q.push(sm(i,v));return Math.max(1.5,median(q))})(),hw=1.1*k/st,fl=3.1*k/st;best={v:-1e9};
+      const i1=Math.min(nu-1,i0+Math.round(Math.min(40*k,L*.36)/st)),lam=Math.max(5,nz*2.2),cap=lam*3.2,A1=pass?2.2:4.4,dA=pass?.3:.6;
+      for(let a=-A1;a<=A1+.01;a+=dA){const tn=Math.tan(a*Math.PI/180);for(let o=-2.4;o<=2.4;o+=.4){const v0=mid+o*k/st;let sum=0,bs=-1e9,bi=i1,lastOcc=0;
+          for(let i=i1;i>=0;i--){if(occ[i]){lastOcc++;continue}const v=v0+(i-i1)*tn,m=(sm(i,v)*2+sm(i,v-hw*.6)+sm(i,v+hw*.6))/4,s0=sm(i,v-fl),s1=sm(i,v+fl),far=i-i0>16*k/st,e=far?m-Math.min(s0,s1)*.5:m-Math.max((s0+s1)/2,Math.min(s0,s1));
+            sum+=Math.max(-lam*1.1,Math.min(cap,e)-lam);if(sum>bs){bs=sum;bi=i}}
+          const val=bs-Math.abs(a)*lam*.8-Math.abs(o)*lam*.6;if(val>best.v)best={v:val,bs,i:bi,a,o,tn,v0}}}
+      if(best.bs<lam*6){r.poor=true;r.short=true;return}
+      // Ende auf halber Hoehe der sichtbaren Linie, damit Unschaerfe die Spitze nicht verlaengert
+      {const pr=i=>{const v=best.v0+(i-i1)*best.tn;return(sm(i,v)*2+sm(i,v-hw*.6)+sm(i,v+hw*.6))/4},q=[];for(let i=best.i+2;i<best.i+Math.round(5*k/st)&&i<i1;i++)if(!occ[i])q.push(pr(i));if(q.length>4){const h=median(q)*.45;let i=best.i;while(i<best.i+3*k/st&&pr(i)<h)i++;best.i=i}}
+      const u=u0+best.i*st+(pass?.6:0),v=(best.v0+(best.i-i1)*best.tn-mid)*st;tip=[tip[0]+Ct*u-St*v,tip[1]+St*u+Ct*v];th+=best.a*Math.PI/180;best.occ=occ;best.i0=i0;
+      // endet die sichtbare Linie an einem anderen Dart, steckt die Spitze dahinter
+      let h=0;for(let q=best.i-1;q>=Math.max(0,best.i-Math.round(7*k/st));q--)if(occ[q])h++;r.hidden=h>1.2*k/st}
+    r.tip=tip;r.axis=[Math.cos(th),Math.sin(th)];r.board=app(hi,...tip);
+    const l2=Math.hypot(r.tail[0]-tip[0],r.tail[1]-tip[1]);r.len=l2/Math.max(1,r.L);r.seg=score(...r.board);r.wire=wireDist(...r.board);
   }
 }
-return{RT,R,SECT,CAL,CAL_LABEL,app,inv,fromPoints,score,wireDist,template,refine,autoCalibrate,poseFrom,roiOf,findDart,diff,Tracker};
+return{RT,R,SECT,CAL,CAL_LABEL,app,inv,mul,fromPoints,score,wireDist,template,refine,precise,autoCalibrate,poseFrom,roiOf,findDart,diff,warp,Lock,zoomStrip,Tracker};
 })();
 
 </script>
@@ -452,7 +664,7 @@ const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>'
 /* ---------- Speicher ---------- */
 const KEY='dartswm1';let db={players:[],matches:[],tours:[],cur:null,tour:null,set:{}};
 try{Object.assign(db,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch{}
-db.set={call:true,fun:true,req:true,nm:true,cam:true,vol:1,...db.set};
+db.set={call:true,fun:true,req:true,nm:true,ann:true,cam:true,vol:1,...db.set};
 let saveFail=false;const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));saveFail=false}catch{saveFail=true}};
 const P=id=>db.players.find(p=>p.id===id)||{name:'?'},nm=id=>P(id).name;
 /* ---------- Caller ---------- */
@@ -513,7 +725,7 @@ function home(){
       <button class="go" id="mk" style="min-height:58px;font-size:24px"${n<2?' disabled':''}>Auslosen und starten</button></div>${db.tours.length?`<h2>Frühere Turniere</h2><div class="list">${[...db.tours].reverse().map(t=>`<div class="pl"><button class="n" data-t="${t.id}">${esc(t.name)}<small>${t.win?'Sieger: '+esc(nm(t.win)):'läuft noch'}</small></button></div>`).join('')}</div>`:''}`}
   }else{
     h+=`<div class="form">${addBox}</div><div class="list">${db.players.map(p=>{const c=career(p.id),vo=Caller.nameKey(p.name);return`<div class="pl"><button class="n" data-p="${p.id}">${esc(p.name)}<small>${c.n?`${c.n} Matches, ${c.w} Siege, Ø ${de(avg(c.s))}`:'Noch kein Match'}${vo?'':'. Name kommt von der Gerätestimme'}</small></button><button data-ren="${p.id}">Umbenennen</button></div>`}).join('')}</div>
-    <h2>Sicherung</h2><p class="muted" style="margin-bottom:10px">Alles liegt nur in diesem Browser. Version 2. Mit einer Sicherung nimmst du Spieler und Statistiken auf ein anderes Gerät mit.</p><div class="row"><button id="exp">Sicherung speichern</button><button id="imp">Sicherung laden</button><input type="file" id="impf" accept=".json,application/json" hidden></div>`;
+    <h2>Sicherung</h2><p class="muted" style="margin-bottom:10px">Alles liegt nur in diesem Browser. Version 3. Mit einer Sicherung nimmst du Spieler und Statistiken auf ein anderes Gerät mit.</p><div class="row"><button id="exp">Sicherung speichern</button><button id="imp">Sicherung laden</button><input type="file" id="impf" accept=".json,application/json" hidden></div>`;
   }
   v.innerHTML=h;
   if($('newP'))wireAdd();
@@ -584,6 +796,7 @@ function next(){ // Darts gezogen -> naechster Spieler
   const l=S.last;hold=false;unsure=[];Cam.clear();const p=S.turn,name=db.set.nm?'@'+nm(M.players[p]):null;
   if(l?.legWon)Caller.say(l.setWon&&'e'+S.setNo,S.sudden?'decider':'l'+S.legNo,name&&[name,'throw'],'on');
   else if(db.set.req&&canFinish(S.rem[p]))Caller.say(name,'r'+S.rem[p]);
+  else if(l&&name&&db.set.ann)Caller.say(name); // Zeichen fuer: Scheibe ist frei, du bist dran
   render()}
 function undo(){if(!M||!M.visits.length)return;clearTimeout(timer);Caller.stop();closeDlg();
   // ueberzaehlige (nicht gewertete) Darts mit entfernen
@@ -592,64 +805,72 @@ function correct(i,d){const v=M.visits[M.visits.length-1],was=S.last?.score,wh=h
 let bt;function banner(t,s){$('ban').innerHTML=`<div><b>${esc(t)}</b>${s?`<span>${esc(s)}</span>`:''}</div>`;clearTimeout(bt);bt=setTimeout(()=>$('ban').innerHTML='',2400)}
 $('bUndo').onclick=undo;$('bMiss').onclick=()=>throwDart('0','manual');$('bNext').onclick=()=>{if(S.winner>=0){clearTimeout(timer);showResult(M,true)}else next()};
 $('bBack').onclick=()=>{home()};
-$('bSet').onclick=()=>{const s=db.set,c=(k,t)=>`<label class="chk"><input type="checkbox" data-c="${k}"${s[k]?' checked':''}>${t}</label>`,b=dialog('Caller',c('call','Caller an')+`<label class="f">Lautstärke<input type="range" min="0" max="1.5" step=".05" value="${s.vol}" id="vol"></label>`+c('fun','Spezial-Ansagen: Big Fish, Shanghai, Madhouse …')+c('req','Rest ansagen: „You require …“')+c('nm','Namen mitsprechen')+'<button id="try" class="alt">Probe hören: 180</button>');
+$('bSet').onclick=()=>{const s=db.set,c=(k,t)=>`<label class="chk"><input type="checkbox" data-c="${k}"${s[k]?' checked':''}>${t}</label>`,b=dialog('Caller',c('call','Caller an')+`<label class="f">Lautstärke<input type="range" min="0" max="1.5" step=".05" value="${s.vol}" id="vol"></label>`+c('fun','Spezial-Ansagen: Big Fish, Shanghai, Madhouse …')+c('req','Rest ansagen: „You require …“')+c('nm','Namen mitsprechen')+c('ann','Nächsten Spieler aufrufen, sobald die Darts gezogen sind')+'<button id="try" class="alt">Probe hören: 180</button>');
   b.querySelectorAll('[data-c]').forEach(x=>x.onchange=()=>{s[x.dataset.c]=x.checked;if(!s.call)Caller.stop();save()});$('vol').oninput=()=>{s.vol=+$('vol').value;Caller.init();save()};$('try').onclick=()=>{Caller.stop();Caller.say('s180',db.set.nm&&M&&'@'+nm(M.players[S.turn]),'r40')}};
 /* ---------- Kamera ---------- */
 let mode='start';
 function setMode(k){mode=k;$('tap').hidden=k!=='tap';$('start').hidden=k!=='start';$('bMode').hidden=k==='start';$('bMode').textContent=k==='tap'?'Kamera':'Antippen';$('calbar').hidden=k!=='cal';if(k!=='cal'&&k!=='live')Cam.stop();camOn=k==='live';if(!camOn)pill(k==='tap'?'Feld antippen':'');if(k==='tap'&&hold&&S.winner<0){clearTimeout(timer);timer=setTimeout(next,1500)}
-  if(k==='start'){$('start').innerHTML=`<p>Stell die Kamera schräg zur Scheibe auf, etwa 40° von der Seite und 60 bis 100 cm entfernt. Dann sieht sie, wo die Spitzen stecken. Beim Einrichten darf kein Dart stecken.</p><div class="row"><button class="go" id="cOn">Kamera starten</button><button id="cOff">Ohne Kamera</button></div>`;$('cOn').onclick=()=>Cam.start();$('cOff').onclick=()=>setMode('tap')}
+  if(k==='start'){$('start').innerHTML=`<p>Stell die Kamera schräg zur Scheibe auf, von links, rechts, oben oder unten. Zwischen 20° und 60° sieht sie die Spitzen am besten. Die ganze Scheibe muss im Bild sein, möglichst groß. Den Rest macht das Tool allein.</p><div class="row"><button class="go" id="cOn">Kamera starten</button><button id="cOff">Ohne Kamera</button></div>`;$('cOn').onclick=()=>Cam.start();$('cOff').onclick=()=>setMode('tap')}
   if(k==='tap'){db.set.cam=false;save()}else if(k==='cal'){db.set.cam=true;save()}}
 $('tap').innerHTML=board();$('tap').querySelector('svg').onclick=e=>{const d=e.target.closest('[data-d]')?.dataset.d;if(d!==undefined){if(hold&&S.winner<0)next();throwDart(d,'manual')}};
 $('bMode').onclick=()=>mode==='tap'?(setMode('start'),Cam.start()):setMode('tap');
 function pill(t,c){const p=$('pill');p.textContent=t;p.className='pill'+(c?' '+c:'');p.style.visibility=t?'visible':'hidden'}
 $('pill').onclick=()=>{if(mode==='live')Cam.rescan()};
 const Cam=(()=>{
-  const v=$('vid'),cv=$('ov'),cx=cv.getContext('2d');let st=null,track=null,cal=null,raf=0,last=0,T,marks=[],vw={x:0,y:0,s:1},drag=-1,dirty=false,auto=true,tAuto=0,tilt=0,found=0,gen=0,dims='';
+  const v=$('vid'),cv=$('ov'),cx=cv.getContext('2d');let st=null,track=null,cal=null,raf=0,last=0,busy=20,T,marks=[],ask1=false,zoomed=0,zAt=0,lostN=0,cut=0,vw={x:0,y:0,s:1},drag=-1,auto=true,tAuto=0,tilt=0,found=0,gen=0,dims='';
   T=new Vision.Tracker({
-    dart(r){if(hold)return;throwDart(r.seg,'cam',r.unsure);marks.push({v:r.v,vt:r.vt,seg:r.seg});status();draw()},
-    recal(p){cal=p;draw()},lost(){if(mode!=='live')return;dirty=T.darts.length>0||marks.length>0;setMode('cal');bar();cal=null;auto=true;found=0;T.h=null;fit()},
+    dart(r){if(hold)return;throwDart(r.seg,'cam',r.unsure);marks.push({b:r.board,seg:r.seg});status();draw()},
+    track(){cal=T.pts;if(T.cut!==cut){cut=T.cut;status()}draw()},moved(){cal=T.pts;fit()},
     takeout(){marks=[];if(S&&S.winner<0){if(hold||S.open)next()}status();draw()},
-    state(s){status(s)}});
-  function status(s){if(mode!=='live')return;if(T.paused)return pill('Kamera verrutscht. Darts ziehen, dann hier tippen','wait');if(s==='blocked')return pill('Sicht verdeckt','wait');if(T.state==='init')return pill('Einen Moment …','wait');if(T.state==='pull'||T.wait||hold)return pill('Darts ziehen','wait');pill(`${nm(M.players[S.turn])} wirft`,'ok')}
+    cleared(){if(hold&&S.winner<0)next();status()}, // Darts gezogen, die das Tool nicht einzeln kannte
+    state(s){if(s==='lost'&&zoomed&&!lostN++)zoom(zoomed,1);status(s)}});
+  // Kamera-Zoom, wenn das Geraet ihn anbietet: Scheibe moeglichst gross ins Bild holen
+  const zcap=()=>track?.getCapabilities?.().zoom;
+  function zoom(z,off){if(off)zoomed=0;zAt=performance.now();track.applyConstraints({advanced:[{zoom:z}]}).catch(()=>{});const e=$('zm');if(e)e.value=z}
+  function autoZoom(){const z=zcap();if(!z||!(z.max>z.min)||zoomed||ask1)return false;const W=v.videoWidth,H=v.videoHeight,p=Vision.poseFrom(Vision.fromPoints(cal),W,H);let f=9;
+    for(let i=0;i<24;i++){const t=i*Math.PI/12,x=Math.sin(t),y=Math.cos(t);for(const q of[p.proj(x*225,y*225,0),p.proj(x*150,y*150,150)])f=Math.min(f,W*.46/Math.abs(q[0]-W/2),H*.46/Math.abs(q[1]-H/2))}
+    const now=track.getSettings().zoom||z.min,to=Math.min(z.max,now*Math.min(f,4));if(to<now*1.2)return false;zoomed=now;zoom(to);cal=null;found=0;return true}
+  function status(s){if(mode!=='live')return;if(s==='lost')return pill('Scheibe nicht zu sehen, ich suche weiter','wait');if(s==='blocked')return pill('Jemand steht vor der Scheibe');if(T.cut)return pill('Scheibe ragt aus dem Bild','wait');if(T.state==='init')return pill('Einen Moment …');if(T.state==='pull'||T.wait||hold)return pill('Darts holen');pill(`${nm(M.players[S.turn])} wirft`,'ok')}
   async function start(dev){stop();const my=++gen;
     if(!navigator.mediaDevices?.getUserMedia){$('start').innerHTML='<p>Der Browser gibt die Kamera hier nicht frei. Auf Handy und Tablet geht das nur über eine https-Adresse. Lade die Datei zum Beispiel bei GitHub Pages hoch und öffne sie dort.</p><div class="row"><button class="alt" id="cOff">Ohne Kamera spielen</button></div>';$('cOff').onclick=()=>setMode('tap');return}
-    try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{...(dev?{deviceId:{exact:dev}}:{facingMode:{ideal:'environment'}}),width:{ideal:1280},height:{ideal:1280},frameRate:{ideal:30}}});if(my!==gen||!M){s.getTracks().forEach(t=>t.stop());return}st=s}
+    try{const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{...(dev?{deviceId:{exact:dev}}:{facingMode:{ideal:'environment'}}),width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});if(my!==gen||!M){s.getTracks().forEach(t=>t.stop());return}st=s}
     catch(e){$('start').innerHTML=`<p>${e.name==='NotAllowedError'?'Die Kamera ist blockiert. Erlaub sie in den Einstellungen des Browsers für diese Seite und versuch es noch einmal.':'Es wurde keine Kamera gefunden, oder eine andere App benutzt sie gerade.'}</p><div class="row"><button class="go" id="cOn">Noch einmal</button><button id="cOff">Ohne Kamera</button></div>`;$('cOn').onclick=()=>start();$('cOff').onclick=()=>setMode('tap');return}
     track=st.getVideoTracks()[0];v.srcObject=st;track.onended=()=>{if(M&&st)setMode('start')};try{await v.play()}catch{}
-    cal=null;auto=true;found=0;marks=[];dims='';setMode('cal');bar();cancelAnimationFrame(raf);loop(0)}
+    cal=null;auto=true;found=0;marks=[];dims='';ask1=false;zoomed=lostN=0;Vision.autoCalibrate.roll=0;setMode('cal');bar();cancelAnimationFrame(raf);loop(0)}
   function stop(){gen++;cancelAnimationFrame(raf);st?.getTracks().forEach(t=>{t.onended=null;t.stop()});st=null;v.srcObject=null;T.reset();T.h=null;marks=[];cx.clearRect(0,0,cv.width,cv.height)}
   async function bar(){const b=$('calbar'),z=track?.getCapabilities?.().zoom;let cams=[];try{cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch{}
-    if(mode!=='cal')return;b.innerHTML=(z&&z.max>z.min?`<label class="z">Zoom<input type="range" id="zm" min="${z.min}" max="${Math.min(z.max,z.min*6)}" step="${z.step||.1}" value="${track.getSettings().zoom||z.min}"></label>`:'')+`<button id="cAuto">Neu suchen</button>${cams.length>1?'<button id="cSw">Andere Kamera</button>':''}<button class="go" id="cOk">Übernehmen</button>`;
-    if($('zm'))$('zm').oninput=()=>{track.applyConstraints({advanced:[{zoom:+$('zm').value}]}).catch(()=>{});auto=true;cal=null;found=0};
-    $('cAuto').onclick=()=>{auto=true;cal=null;found=0};if($('cSw'))$('cSw').onclick=()=>{const id=track.getSettings().deviceId,i=cams.findIndex(c=>c.deviceId===id);start(cams[(i+1)%cams.length].deviceId)};
+    if(mode!=='cal')return;b.innerHTML=(z&&z.max>z.min?`<label class="z">Zoom<input type="range" id="zm" min="${z.min}" max="${Math.min(z.max,z.min*6)}" step="${z.step||.1}" value="${track.getSettings().zoom||z.min}"></label>`:'')+`<button id="cAuto">Neu suchen</button><button id="cRot">20 drehen</button>${cams.length>1?'<button id="cSw">Andere Kamera</button>':''}<button class="go" id="cOk">Übernehmen</button>`;
+    if($('zm'))$('zm').oninput=()=>{zoomed=zoomed||.01;track.applyConstraints({advanced:[{zoom:+$('zm').value}]}).catch(()=>{});auto=true;cal=null;found=0};
+    $('cAuto').onclick=()=>{auto=true;ask1=false;cal=null;found=0;Vision.autoCalibrate.roll=0};$('cRot').onclick=()=>{if(!cal)return;const h=Vision.fromPoints(cal),t=Math.PI/10,C=Math.cos(t),Z=Math.sin(t);cal=Vision.CAL.map(([x,y])=>Vision.app(h,x*C-y*Z,x*Z+y*C));auto=false;Vision.autoCalibrate.roll=Vision.poseFrom(Vision.fromPoints(cal),v.videoWidth,v.videoHeight).roll;calStatus();draw()};if($('cSw'))$('cSw').onclick=()=>{const id=track.getSettings().deviceId,i=cams.findIndex(c=>c.deviceId===id);start(cams[(i+1)%cams.length].deviceId)};
     $('cOk').onclick=()=>{if(!cal)manual();accept()}}
-  function accept(){T.setCal(cal,v.videoWidth,v.videoHeight);setMode('live');marks=[];T.paused=dirty;dirty=false;status();fit()}
+  function accept(){const W=v.videoWidth,H=v.videoHeight;Vision.autoCalibrate.roll=Vision.poseFrom(Vision.fromPoints(cal),W,H).roll;T.setCal(cal,W,H,v);setMode('live');marks=[];ask1=false;status();fit()}
   function manual(){const W=v.videoWidth,H=v.videoHeight,r=Math.min(W,H)*.36;cal=Vision.CAL.map(([x,y])=>[W/2+x/170*r,H/2+y/170*r]);auto=false}
-  const full=document.createElement('canvas');
-  function search(){const W=v.videoWidth,H=v.videoHeight;full.width=W;full.height=H;const c=full.getContext('2d',{willReadFrequently:true});c.drawImage(v,0,0);const r=Vision.autoCalibrate(c.getImageData(0,0,W,H).data,W,H);
+  function search(){const W=T.W=v.videoWidth,H=T.H=v.videoHeight,r=T.search(v);
     // uebernimmt von selbst, sobald die Scheibe dreimal an derselben Stelle gefunden wurde und der Winkel passt
-    if(r&&r.score>.42){const same=cal&&Math.max(...r.pts.map((p,i)=>Math.hypot(p[0]-cal[i][0],p[1]-cal[i][1])))<W*.006;cal=r.pts;found=same?found+1:1}else{cal=null;found=0}}
-  function calStatus(){if(!cal)return pill('Suche die leere Scheibe. Kamera 40° seitlich, ganze Scheibe im Bild','wait');const h=Vision.fromPoints(cal);if(!h)return pill('Punkte prüfen','wait');tilt=Vision.poseFrom(h,v.videoWidth,v.videoHeight).tilt;pill(tilt<20?`Winkel ${Math.round(tilt)}°: weiter zur Seite stellen`:tilt>60?`Winkel ${Math.round(tilt)}°: zu flach`:auto?`Scheibe erkannt (${Math.round(tilt)}°), ruhig halten`:`Winkel ${Math.round(tilt)}°: übernehmen, wenn das Raster passt`,tilt<20||tilt>60?'wait':'ok')}
+    if(r){const same=cal&&Math.max(...r.pts.map((p,i)=>Math.hypot(p[0]-cal[i][0],p[1]-cal[i][1])))<W*.006;cal=r.pts;found=same?found+1:1}else{cal=null;found=0}}
+  function calStatus(){if(!cal)return pill('Suche die Scheibe. Sie muss ganz im Bild sein','wait');const h=Vision.fromPoints(cal);if(!h)return pill('Punkte prüfen','wait');tilt=Vision.poseFrom(h,v.videoWidth,v.videoHeight).tilt;pill(tilt<LO?`Winkel ${Math.round(tilt)}°: etwas weiter zur Seite stellen`:tilt>HI?`Winkel ${Math.round(tilt)}°: zu flach`:auto&&!ask1?`Scheibe erkannt (${Math.round(tilt)}°)`:`Winkel ${Math.round(tilt)}°: übernehmen, wenn das Raster passt`,tilt<LO||tilt>HI?'wait':'ok')}
+  const LO=10,HI=74;
   function loop(t){raf=requestAnimationFrame(loop);if(!v.videoWidth||v.readyState<2)return;
     const d=v.videoWidth+'x'+v.videoHeight;if(d!==dims){if(dims&&mode==='live'){setMode('cal');bar()}if(dims){cal=null;auto=true;found=0;T.h=null}dims=d;fit()}
-    if(mode==='cal'){if(auto&&t-tAuto>450){tAuto=t;search();calStatus();draw();if(found>=3&&tilt>=20&&tilt<=60)accept()}}
-    else if(mode==='live'&&t-last>70){last=t;const b=T.state;T.tick(v);if(T.state!==b)status()}}
+    if(mode==='cal'){if(auto&&t-tAuto>450){tAuto=t;search();calStatus();draw();if(zoomed&&!cal&&t-zAt>5000&&zoomed!==.01&&zAt){zoom(zoomed);zoomed=.01;zAt=0} /* Zoom half nicht: zurueck */
+      if(!ask1&&t-zAt>900&&(found>=3&&tilt>=LO&&tilt<=HI||found>=14)&&!autoZoom())accept()}}
+    else if(mode==='live'&&t-last>Math.max(66,busy*1.7)){last=t;const b=T.state,q=performance.now();T.tick(v,q);busy+=(performance.now()-q-busy)*.1;if(T.state!==b)status()}}
   function fit(){const W=cv.clientWidth,H=cv.clientHeight,k=devicePixelRatio||1;if(!W)return;cv.width=W*k;cv.height=H*k;let r={x:0,y:0,w:v.videoWidth||1,h:v.videoHeight||1};if(mode==='live'&&T.roi)r=T.roi;
     const s=Math.min(W/r.w,H/r.h);vw={s,x:(W-r.w*s)/2-r.x*s,y:(H-r.h*s)/2-r.y*s};v.style.width=(v.videoWidth||1)+'px';v.style.height=(v.videoHeight||1)+'px';v.style.transform=`translate(${vw.x}px,${vw.y}px) scale(${s})`;draw()}
   const toS=([x,y])=>[x*vw.s+vw.x,y*vw.s+vw.y];
-  function draw(){const k=devicePixelRatio||1;cx.setTransform(k,0,0,k,0,0);cx.clearRect(0,0,cv.width,cv.height);if(!cal||(mode!=='cal'&&mode!=='live'))return;const h=Vision.fromPoints(cal);if(!h)return;
+  function draw(){const k=devicePixelRatio||1;cx.setTransform(k,0,0,k,0,0);cx.clearRect(0,0,cv.width,cv.height);if(!cal||(mode!=='cal'&&mode!=='live'))return;const h=mode==='live'&&T.Hv||Vision.fromPoints(cal);if(!h)return;
     const live=mode==='live',ln=(p,c,w)=>{cx.beginPath();p.forEach((q,i)=>{const[x,y]=toS(Vision.app(h,...q));i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.strokeStyle=c;cx.lineWidth=w;cx.stroke()},col=live?'#ffffff55':'#ffe14d';
     for(const r of Object.values(Vision.R))ln(Array.from({length:73},(_,i)=>[Math.sin(i*5*Math.PI/180)*r,-Math.cos(i*5*Math.PI/180)*r]),col,live?1:1.5);
     if(!live)for(let i=0;i<20;i++){const a=(i*18+9)*Math.PI/180;ln([[Math.sin(a)*15.9,-Math.cos(a)*15.9],[Math.sin(a)*170,-Math.cos(a)*170]],col,1)}
     if(!live){cx.font='700 20px '+getComputedStyle(document.body).fontFamily;cx.textAlign='center';cx.textBaseline='middle';const t=toS(Vision.app(h,0,-190));cx.fillStyle='#ffe14d';cx.fillText('20',...t);
       cal.forEach((p,i)=>{const[x,y]=toS(p);cx.beginPath();cx.arc(x,y,13,0,7);cx.fillStyle='#c4122fb0';cx.fill();cx.lineWidth=2;cx.strokeStyle='#fff';cx.stroke();cx.beginPath();cx.arc(x,y,1.5,0,7);cx.fillStyle='#fff';cx.fill()});
       if(drag>=0){const[x,y]=toS(cal[drag]),R=52,lx=x<cv.clientWidth/2?cv.clientWidth-R-12:R+12,ly=R+62,z=3.2,s=R/z/vw.s;cx.save();cx.beginPath();cx.arc(lx,ly,R,0,7);cx.clip();cx.fillStyle='#000';cx.fill();try{cx.drawImage(v,cal[drag][0]-s,cal[drag][1]-s,2*s,2*s,lx-R,ly-R,2*R,2*R)}catch{}cx.restore();cx.beginPath();cx.arc(lx,ly,R,0,7);cx.moveTo(lx-R,ly);cx.lineTo(lx+R,ly);cx.moveTo(lx,ly-R);cx.lineTo(lx,ly+R);cx.lineWidth=1.5;cx.strokeStyle='#ffe14d';cx.stroke();cx.fillStyle='#fff';cx.fillText(Vision.CAL_LABEL[drag],lx,ly+R+14)}}
-    if(live){cx.font='700 22px '+getComputedStyle(document.body).fontFamily;cx.textAlign='left';cx.textBaseline='middle';marks.forEach((m,i)=>{const[x,y]=toS(m.v);cx.beginPath();cx.arc(x,y,8,0,7);cx.lineWidth=3;cx.strokeStyle='#ffe14d';cx.stroke();const t=dartLabel(m.seg),w=cx.measureText(t).width+12;const lx=Math.min(x+13,cv.clientWidth-w-4);cx.fillStyle='#c4122f';const yy=marks.slice(0,i).some(o=>Math.hypot(toS(o.v)[0]-x,toS(o.v)[1]-y)<44)?y+30*i:y;cx.fillRect(lx,yy-14,w,28);cx.fillStyle='#fff';cx.fillText(t,lx+6,yy+1)})}}
+    if(live){cx.font='700 15px '+getComputedStyle(document.body).fontFamily;cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='#ffe14d';cx.fillText('20',...toS(Vision.app(h,0,-178)));cx.font='700 22px '+getComputedStyle(document.body).fontFamily;cx.textAlign='left';cx.textBaseline='middle';marks.forEach((m,i)=>{const[x,y]=toS(Vision.app(h,...m.b));cx.beginPath();cx.arc(x,y,8,0,7);cx.lineWidth=3;cx.strokeStyle='#ffe14d';cx.stroke();const t=dartLabel(m.seg),w=cx.measureText(t).width+12;const lx=Math.min(x+13,cv.clientWidth-w-4);cx.fillStyle='#c4122f';const yy=marks.slice(0,i).some(o=>Math.hypot(...toS(Vision.app(h,...o.b)).map((q,i)=>q-[x,y][i]))<44)?y+30*i:y;cx.fillRect(lx,yy-14,w,28);cx.fillStyle='#fff';cx.fillText(t,lx+6,yy+1)})}}
   const ev=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left-vw.x)/vw.s,(e.clientY-r.top-vw.y)/vw.s]};let off=[0,0];
   cv.onpointerdown=e=>{if(mode!=='cal'||!cal)return;const p=ev(e);let b=1e9;cal.forEach((c,i)=>{const d=Math.hypot(c[0]-p[0],c[1]-p[1]);if(d<b){b=d;drag=i}});if(b*vw.s>46){drag=-1;return}off=[cal[drag][0]-p[0],cal[drag][1]-p[1]];auto=false;cv.setPointerCapture(e.pointerId);draw()};
   cv.onpointermove=e=>{if(drag<0)return;const p=ev(e);cal[drag]=[p[0]+off[0],p[1]+off[1]];calStatus();draw()};cv.onpointerup=cv.onpointercancel=()=>{if(drag>=0){drag=-1;draw()}};
   new ResizeObserver(()=>{if(st)fit()}).observe($('cam'));
-  return{start,stop,draw(){draw();status()},clear(){marks=[];if(mode==='live'){if(T.darts.length)T.wait=true;status()}draw()},rescan(){const p=T.paused;T.reset();marks=[];if(p&&M&&(hold||S.open))next();status();draw()},undo(){marks.pop();status()},relabel(i,d){if(marks[i])marks[i].seg=d;status()},get T(){return T},get cal(){return cal},get tilt(){return tilt}}
+  return{start,stop,draw(){draw();status()},clear(){marks=[];if(mode==='live'){if(T.darts.length)T.wait=true;status()}draw()},rescan(){setMode('cal');bar();cal=null;auto=true;ask1=true;found=0;T.h=null;Vision.autoCalibrate.roll=0;fit()},undo(){marks.pop();status()},relabel(i,d){if(marks[i])marks[i].seg=d;status()},get T(){return T},get cal(){return cal},get tilt(){return tilt}}
 })();
 window.__app={get M(){return M},get S(){return S},get hold(){return hold},Cam,throwDart,next,db,Caller};
 home();
