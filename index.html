@@ -7,8 +7,8 @@
 /* Farben: iOS-Systemfarben, dunkel. Gruen = los/weiter, Rot = loeschen/beenden, Verlauf = WM-Buehne */
 :root{color-scheme:dark;--bg:#000;--c1:#1c1c1e;--c2:#2c2c2e;--c3:#3a3a3c;--ink:#fff;--l2:#ebebf5a8;--l3:#ebebf566;--sep:#54545899;--fill:#78788052;--tint:#30d158;--red:#ff4245;--yel:#ffd60a;--org:#ff9f0a;--stage:linear-gradient(115deg,#4a2191,#8a1f7d 52%,#d3123d);
 --glass:#2a2a2ee6;--edge:inset 0 0 0 .75px #ffffff2b,inset 0 1px .5px #ffffff30;--f:-apple-system,"Inter V",Roboto,system-ui,sans-serif;--r:26px}
-*{box-sizing:border-box;min-width:0}html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.35 var(--f);letter-spacing:-.012em;overflow-x:hidden;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}html{overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.35 var(--f);letter-spacing:-.012em;overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
 button,select,input{font:inherit;color:inherit;letter-spacing:inherit}
 button{cursor:pointer;border:0;border-radius:99px;background:var(--fill);min-height:50px;padding:6px 20px;font-weight:600;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:transform .18s cubic-bezier(.3,1.4,.5,1),filter .18s}
 button:active:not(:disabled){transform:scale(.965);filter:brightness(1.25)}
@@ -43,8 +43,9 @@ label.f input[type=text]{flex:1 1 0;background:none;min-height:38px;padding:0;bo
 .sel button{display:flex;width:100%;align-items:center;gap:14px;text-align:left;background:none;border-radius:0;min-height:54px;padding:6px 16px;font-weight:500;transform:none!important}.sel button::before{content:"";width:24px;height:24px;flex:none;border-radius:50%;box-shadow:inset 0 0 0 2px var(--l3);left:auto;top:auto;border:0;position:static}
 .sel button[aria-pressed=true]::before{box-shadow:none;background:var(--tint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2300210a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 12.500 3.500 3.500 6.500-7.500'/%3E%3C/svg%3E") center/24px}.sel button+button{box-shadow:inset 0 .75px var(--sep)}
 /* Start */
-#home{max-width:680px;margin:auto;padding:14px 16px calc(112px + env(safe-area-inset-bottom))}
+#home{position:relative;touch-action:pan-y pinch-zoom;max-width:680px;margin:auto;padding:14px 16px calc(112px + env(safe-area-inset-bottom))}
 #home header{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:2px 9px;margin-bottom:18px}#home header>#logo{width:34px;height:34px}.brand{font-size:15px;font-weight:600;color:var(--l2)}#home header h1{grid-column:1/-1;margin-top:8px}
+#home>.sw{position:absolute;left:0;right:0;height:100vh;height:100dvh;padding:inherit;padding-bottom:0;overflow:hidden;pointer-events:none}
 #home header #tvbtn{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 15px;font-size:15px;background:var(--glass);box-shadow:var(--edge)}#tvbtn .ic{width:21px;height:21px}#tvbtn.on{color:var(--tint)}
 .tabs{position:fixed;z-index:5;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;grid-template-columns:repeat(4,1fr);width:min(calc(100% - 32px),420px);padding:4px;border-radius:99px;background:#1e1e21cc;-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);box-shadow:var(--edge),0 8px 30px #000a}
 .tabs button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:56px;padding:4px 2px;font-size:11.5px;line-height:1.1;font-weight:600;letter-spacing:0;background:none}.tabs .ic{width:26px;height:26px}.tabs button[aria-selected=true]{color:var(--tint);background:#0000008c}
@@ -1143,7 +1144,7 @@ const SETOPT=[[1,'First to 1'],[2,'First to 2'],[3,'First to 3 (WM, Runde 1–2)
 const opt=(l,v)=>l.map(([k,t])=>`<option value="${esc(k)}"${String(k)===String(v)?' selected':''}>${esc(t)}</option>`).join('');
 const addBox=`<div class="g"><div class="row addr"><input type="text" id="newP" maxlength="18" placeholder="Neuer Spieler" aria-label="Name des neuen Spielers" autocomplete="off"><button class="alt" id="addP">Anlegen</button></div></div><p id="perr" role="alert" class="muted"></p>`;
 function wireAdd(){const add=()=>{const n=$('newP').value.trim();if(!n)return;if(db.players.some(p=>p.name.toLowerCase()===n.toLowerCase())){$('perr').textContent='Diesen Namen gibt es schon.';return}const p={id:uid(),name:n};db.players.push(p);F.sel.add(p.id);if(!F.a)F.a=p.id;else if(!F.b)F.b=p.id;save();home();$('newP')?.focus()};$('addP').onclick=add;$('newP').onkeydown=e=>{if(e.key==='Enter')add()}}
-function home(){
+function home(){swipe.end();
   $('tvbtn').classList.toggle('on',!!tvc.host);  stopMatch();$('match').hidden=true;$('home').hidden=false;
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
   const v=$('view'),ttl=$('ttl').textContent={single:'Einzelspiel',tour:'Turnier',train:'Training',players:'Spieler'}[tab],cur=[...db.matches,...db.trains].find(m=>m.id===db.cur&&!m.done);
@@ -1166,7 +1167,7 @@ function home(){
   }else if(tab==='train')h+=trainHTML();
   else{
     h+=`<div class="form">${addBox}</div><div class="list" style="margin-top:12px"${db.players.length?'':' hidden'}>${db.players.map(p=>{const c=career(p.id),vo=Caller.nameKey(p.name);return`<div class="pl"><button class="n" data-p="${p.id}">${esc(p.name)}<small>${c.n?`${c.n} Matches, ${c.w} Siege, Ø ${de(avg(c.s))}`:'Noch kein Match'}${vo?'':'. Name kommt von der Gerätestimme'}</small></button><button class="ib" data-ren="${p.id}" aria-label="${esc(p.name)} bearbeiten">${ic('edit')}</button></div>`}).join('')}</div>
-    <h2>Sicherung</h2><p class="muted" style="margin:0 16px 12px">Alles liegt nur in diesem Browser. Version 14. Mit einer Sicherung nimmst du Spieler und Statistiken auf ein anderes Gerät mit.</p><div class="row"><button id="exp">Sicherung speichern</button><button id="imp">Sicherung laden</button><input type="file" id="impf" accept=".json,application/json" hidden></div>`;
+    <h2>Sicherung</h2><p class="muted" style="margin:0 16px 12px">Alles liegt nur in diesem Browser. Version 15. Mit einer Sicherung nimmst du Spieler und Statistiken auf ein anderes Gerät mit.</p><div class="row"><button id="exp">Sicherung speichern</button><button id="imp">Sicherung laden</button><input type="file" id="impf" accept=".json,application/json" hidden></div>`;
   }
   v.innerHTML=h;
   if($('newP'))wireAdd();
@@ -1186,7 +1187,36 @@ function home(){
     $('imp').onclick=()=>$('impf').click();$('impf').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!Array.isArray(j.players)||!Array.isArray(j.matches)||!Array.isArray(j.tours))throw 0;j.matches.forEach(m=>{if(!FROM.includes(m.from))delete m.from});[...j.matches,...j.tours].forEach(m=>{if(!['D','M'].includes(m.inn))delete m.inn;if(!['S','M','T'].includes(m.out))delete m.out});j.trains=(Array.isArray(j.trains)?j.trains:[]).filter(t=>t&&Object.hasOwn(GAMES,t.game)&&t.opt&&Array.isArray(t.visits)&&Array.isArray(t.players)&&GAMES[t.game].opts.every(([k,,l])=>l.some(q=>q[0]===t.opt[k]))&&(!GAMES[t.game].seq||Array.isArray(t.seq)&&t.seq.length&&t.seq.every(n=>canFinish(n)))&&(t.game!=='test'||Array.isArray(t.det)&&Array.isArray(t.chk)));j.gone=(Array.isArray(j.gone)?j.gone:[]).filter(p=>p&&p.id&&p.name);[...j.matches,...j.trains].forEach(m=>{if(!Array.isArray(m.no))delete m.no});[...j.players,...j.gone].forEach(p=>{p.id=String(p.id).replace(/\W/g,'');p.name=String(p.name)});ask('Sicherung laden?',`${j.players.length} Spieler und ${j.matches.length} Matches ersetzen alles, was hier gespeichert ist.`,'Ersetzen',()=>{db={...db,...j,set:{...db.set,...j.set}};save();home()})}catch{dialog('Das ging nicht','<p>Diese Datei ist keine Darts-Sicherung.</p>')}};
   }
 }
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;home()});
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{swipe.end();tab=b.dataset.tab;home()});
+document.addEventListener('input',e=>{if(e.target.id==='tn')F.tname=e.target.value}); // Turniername bleibt beim Seitenwechsel stehen
+/* ---------- Seitlich zwischen den Hauptseiten wischen ----------
+   Die Nachbarseite wird erst beim Wischen gebaut: home() laeuft einmal in eine Kopie (.sw), die VOR der echten Seite steht,
+   darum findet $('view') dort die Kopie. Bleibt es beim Wechsel, wird genau diese fertige Seite uebernommen. Senkrechtes Scrollen macht weiter der Browser (touch-action). */
+function swipeInit(){const H=$('home'),TABS=[...document.querySelectorAll('.tabs button')].map(b=>b.dataset.tab);let g=null,T=null,build=false,quiet=0;
+  const mark=t=>document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
+  const drop=()=>{T?.live.forEach(e=>{e.style.transform=e.style.transition=e.style.willChange=''});T?.pane?.remove();clearTimeout(T?.tm);T=null};
+  function pane(t){const old=tab,d=document.createElement('div'),h=H.querySelector('header').cloneNode(true),v=document.createElement('section');h.style.cssText='';v.id='view';d.className='sw';d.inert=true;d.style.top=scrollY+'px';d.append(h,v);H.prepend(d);
+    build=true;tab=t;try{home()}finally{tab=old;build=false;mark(old)}return d}
+  // d = Weg des Fingers in Pixel, positiv nach rechts
+  function start(d){const live=[H.querySelector('header'),$('view')];T={live,dir:0,pane:null,W:innerWidth,x:0};live.forEach(e=>e.style.willChange='transform');turn(d)}
+  function turn(d){const dir=d<0?1:-1;if(dir===T.dir)return;T.pane?.remove();T.dir=dir;T.to=TABS[TABS.indexOf(tab)+dir];T.pane=T.to?pane(T.to):null;if(T.pane)T.pane.style.willChange='transform'}
+  const put=(x,ms)=>{T.x=x;for(const[e,o]of[...T.live.map(e=>[e,0]),...(T.pane?[[T.pane,T.dir*T.W]]:[])]){e.style.transition=ms?`transform ${ms}ms cubic-bezier(.22,.8,.26,1)`:'none';e.style.transform=`translate3d(${x+o}px,0,0)`}};
+  function commit(){const p=T.pane,v=p.querySelector('#view'),tz=v.querySelector('.tzv'),sx=tz?.scrollLeft,sy=tz?.scrollTop,[h,old]=T.live;tab=T.to;h.querySelector('#ttl').textContent=p.querySelector('#ttl').textContent;old.replaceWith(v);if(tz){tz.scrollLeft=sx;tz.scrollTop=sy}drop();mark(tab);scrollTo(0,0)}
+  const end=()=>{if(build)return;g=null;if(T)T.go?commit():drop()};
+  const stop=(e,ok)=>{if(!g||e.pointerId!==g.id)return;const q=g;g=null;if(!T)return;quiet=performance.now()+80;
+    const v=(q.v||0)*(performance.now()-q.t>90?0:1),far=Math.abs(T.x)>T.W*.42,fast=Math.abs(v)>.35;T.go=!!(ok&&T.pane&&T.x*T.dir<0&&(fast?v*T.dir<0:far));
+    if(T.go)mark(T.to);const rest=T.go?T.W-Math.abs(T.x):Math.abs(T.x),ms=matchMedia('(prefers-reduced-motion:reduce)').matches?0:Math.round(Math.max(160,Math.min(340,rest/Math.max(Math.abs(v),1.1))));put(T.go?-T.dir*T.W:0,ms);T.tm=setTimeout(end,ms+20)};
+  // Nicht wischen: Turnierbaum und alles, was selbst seitlich scrollt, Textfelder und Regler, zwei Finger, vergroesserte Ansicht
+  const no=e=>{if((window.visualViewport?.scale||1)>1.02||e.closest('input:not([type=checkbox]),textarea,.tz'))return true;for(let n=e;n&&n!==H;n=n.parentElement)if(n.scrollWidth>n.clientWidth+1&&/auto|scroll/.test(getComputedStyle(n).overflowX))return true;return false};
+  H.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')return;if(!e.isPrimary){if(g)stop({pointerId:g.id},false);return}if(T)end();if(e.target.closest('.tabs')||no(e.target))return;g={id:e.pointerId,x:e.clientX,y:e.clientY,lx:e.clientX,t:performance.now(),v:0}});
+  addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.id)return;let d=e.clientX-g.x;const dy=e.clientY-g.y,n=performance.now();
+    if(!T){if(Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(d)){g=null;return}if(Math.abs(d)<10||Math.abs(d)<Math.abs(dy)*1.3)return;if(document.activeElement?.matches('input'))document.activeElement.blur();g.x+=Math.sign(d)*10;d=e.clientX-g.x;start(d||Math.sign(e.clientX-g.lx)||1)}
+    const dt=n-g.t;if(dt>0){g.v=.6*(e.clientX-g.lx)/dt+.4*g.v;g.lx=e.clientX;g.t=n}if(d)turn(d);put(T.pane?Math.max(-T.W,Math.min(T.W,d)):d*.28,0)});
+  addEventListener('pointerup',e=>stop(e,true));addEventListener('pointercancel',e=>stop(e,false));
+  H.addEventListener('click',e=>{if(performance.now()<quiet&&!e.target.closest('.tabs')){e.stopPropagation();e.preventDefault()}},true);
+  return{end}}
+const swipe=swipeInit();
+
 /* ---------- Turnier: Modus waehlen, Gruppen, Baum mit Zoom, Loeschen (Logik in turnier.js) ---------- */
 const plu=(n,a,b)=>`${n} ${n===1?a:b}`,tIds=()=>[...F.sel].filter(i=>db.players.some(p=>p.id===i));
 const TNAME={ko:'Original-WM',trost:'K.-o. mit Trostrunde',dko:'Doppel-K.-o.',grp:'Gruppenphase und K.-o.',liga:'Jeder gegen jeden'};
@@ -1551,7 +1581,7 @@ function startDisplay(code){
     return['?','Die Verbindung für das Livebild kommt nicht zustande.',['Tippe auf „Noch einmal versuchen“.','Schalte VPN auf beiden Geräten aus und prüfe, ob beide im selben WLAN sind.','Lade die Seite auf beiden Geräten neu.']]};
   const dline=(n,d)=>d?`${n}: ${d.br}${d.os?' '+d.os:''}, ${d.c}/${d.i}, Adressen ${d.l}/${d.r}, Wege ${d.p}, Anfragen ${d.q}, Antworten ${d.a}, Bilder ${d.f}, Heimnetz ${d.perm}${d.net?', '+d.net:''}${d.n?`, Versuch ${d.n}${d.k?' (STUN)':''}`:''}`:`${n}: keine Angaben`;
   const again=()=>{vid.drop();vT=Date.now();vSaid=false;link?.send({h:last,v:1,vs:null,re:1,i:Math.random().toString(36).slice(2)})};
-  const help=()=>{const[k,t,L]=why(),b=dialog('Livebild',`<p><b>${t}</b> Der Spielstand läuft weiter.</p><ol>${L.map(x=>`<li>${x}</li>`).join('')}</ol><div class="row">${k==='lna'?'<button class="go" id="tvl1">Zugriff erlauben</button>':''}<button id="tvl2"${k==='lna'?'':' class="go"'}>Noch einmal versuchen</button></div><p class="muted">Hilft das nicht, schick ein Foto von diesem Fenster:</p><p class="muted dg">Version 14, Status ${vst||'-'}, Fall ${k}<br>${dline('Handy',vd)}<br>${dline('Anzeige',vid.rx)}<br>Handy-Adressen: ${vid.ip.map(x=>x.replace(/\.\d+$/,'.x')).join(', ')||'-'}</p>`);
+  const help=()=>{const[k,t,L]=why(),b=dialog('Livebild',`<p><b>${t}</b> Der Spielstand läuft weiter.</p><ol>${L.map(x=>`<li>${x}</li>`).join('')}</ol><div class="row">${k==='lna'?'<button class="go" id="tvl1">Zugriff erlauben</button>':''}<button id="tvl2"${k==='lna'?'':' class="go"'}>Noch einmal versuchen</button></div><p class="muted">Hilft das nicht, schick ein Foto von diesem Fenster:</p><p class="muted dg">Version 15, Status ${vst||'-'}, Fall ${k}<br>${dline('Handy',vd)}<br>${dline('Anzeige',vid.rx)}<br>Handy-Adressen: ${vid.ip.map(x=>x.replace(/\.\d+$/,'.x')).join(', ')||'-'}</p>`);
     $('tvl2').onclick=()=>{closeDlg();again()};
     // Chrome fragt nach der Erlaubnis, sobald die Seite ein Geraet im Heimnetz anspricht. Die Anfrage selbst laeuft ins Leere
     if($('tvl1'))$('tvl1').onclick=async()=>{const x=vid.ip.find(x=>/^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(x))||'192.168.0.1';$('tvl1').disabled=true;try{await Promise.race([fetch(`http://${x}:8123/`,{mode:'no-cors',targetAddressSpace:'local'}),new Promise(r=>setTimeout(r,20000))])}catch{}closeDlg();again()}};
