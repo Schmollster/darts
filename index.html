@@ -142,6 +142,30 @@ svg.bd [data-d]{cursor:pointer}svg.bd [data-d]:active{fill:var(--org)}svg.bd tex
 #match:has(#calbar:not([hidden])){grid-template:minmax(0,1fr)/minmax(0,1fr)}#match:has(#calbar:not([hidden])) #sb{display:none}#calbar button{min-height:50px;font-size:16px}#calbar #cOk,#calbar #cSkip{flex:1 0 100%}
 @media(orientation:portrait){#match:has(#calbar:not([hidden])) #ov{height:calc(100% - 306px)}#match:has(#calbar:not([hidden])) .top{flex-wrap:wrap}#match:has(#calbar:not([hidden])) #bBack{margin-right:auto}#match:has(#calbar:not([hidden])) #pill{order:5;flex:1 0 100%;justify-content:center}.bot{bottom:calc(14px + env(safe-area-inset-bottom))}}
 @media(orientation:landscape){#match:has(#calbar:not([hidden])) #ov{width:calc(100% - 324px)}#calbar{left:auto;width:300px;top:64px;align-content:center}}
+/* Laptop und Fernseher: Klasse pc setzt pc.js. --k = Vergroesserung auf grossen Bildschirmen, --u = 1/100 der Breite eines 16:9-Fensters, damit alles auf jedem Bildschirm gleich gross wirkt */
+.pc #home,.pc #dlg .box,.pc #stats,.pc #menu>div{zoom:var(--k)}
+.pc button:hover:not(:disabled){filter:brightness(1.14)}.pc .pl .n:hover,.pc .sel button:hover,.pc .tg .n:hover,.pc label.f:has(select):hover,.pc .acts button:hover{background-color:#ffffff12}
+.pc .box{max-height:calc(94dvh/var(--k))}.pc .box svg.bd{max-height:calc(70dvh/var(--k))}.pc .hb{max-height:calc(78dvh/var(--k))}
+.pc #hFull{width:44px;min-height:44px;padding:0;display:grid;place-items:center;background:var(--glass);box-shadow:var(--edge)}.pc #hFull .ic{width:20px;height:20px}
+@media(min-width:900px) and (min-aspect-ratio:5/4){
+.pc #home{max-width:1120px;padding:20px 28px 40px}.pc #home header{grid-template-columns:auto 1fr auto auto;margin-bottom:22px}.pc .tabs{position:absolute;top:20px;bottom:auto;width:500px}.pc .tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;font-size:15px}.pc .tabs .ic{width:22px;height:22px}.pc #home header h1{margin-top:16px}
+.pc .cols{columns:2;column-gap:28px}.pc .cols>section{break-inside:avoid;display:flex;flex-direction:column;gap:12px;padding-bottom:20px}.pc .cols h2,.pc .cols h2:first-child{margin:4px 16px -4px}.pc #play,.pc #mk{bottom:20px;width:min(420px,100%);margin:0 auto}
+.pc #dlg{align-items:center}.pc .box:has(.hits){width:760px}
+.pc #match{--u:min(1vw,1.7778vh);grid-template:minmax(0,1fr)/minmax(0,1fr) minmax(0,1.08fr)}
+.pc #sb{min-height:0;padding:calc(var(--u)*.9) calc(var(--u)*1.2) calc(var(--u)*1.1) 0;gap:calc(var(--u)*.8)}
+.pc .grid{grid-template-columns:minmax(0,1fr) calc(var(--u)*5.4) calc(var(--u)*5.4) calc(var(--u)*19.5)}
+.pc .hd{font-size:calc(var(--u)*1.35);margin:0}.pc .hd>*{padding:calc(var(--u)*.2) 0}.pc .hd>:first-child,.pc .pr .nm{padding-left:calc(var(--u)*1.7)}.pc .hd>:last-child,.pc .pr>.sc{padding-right:calc(var(--u)*1.6)}
+.pc .pr{min-height:0;border-radius:calc(var(--u)*2.2)}.pc .pr.act{box-shadow:inset 0 0 0 max(2px,calc(var(--u)*.22)) var(--tint)}.pc .pr .nm b{font-size:calc(var(--u)*3.1);gap:calc(var(--u)*.6)}.pc .pr .nm small{font-size:calc(var(--u)*1.45)}.pc .dot{width:calc(var(--u)*.8);height:calc(var(--u)*.8)}
+.pc .pr .st,.pc .pr .lg{font-size:calc(var(--u)*4.2)}.pc .pr>.sc{font-size:calc(var(--u)*10.2)}.pc .pr>.sc.long{font-size:calc(var(--u)*5.6)}.pc .pr.tr .st,.pc .pr.tr .lg{font-size:calc(var(--u)*2.9)}.pc .pr.tr>.sc:not(.long){font-size:calc(var(--u)*8.4)}
+.pc .co{gap:calc(var(--u)*.5);margin-top:calc(var(--u)*.5)}.pc .co em{font-size:calc(var(--u)*1.9);padding:calc(var(--u)*.45) calc(var(--u)*.8)}
+.pc .pr.goal>div{padding-left:calc(var(--u)*1.7)}.pc .goal small{font-size:calc(var(--u)*1.5)}.pc .goal b{font-size:calc(var(--u)*5.4)}.pc .goal b.sm{font-size:calc(var(--u)*3.4)}.pc .goal button{font-size:max(15px,calc(var(--u)*1.2));min-height:calc(var(--u)*3.4);margin-right:calc(var(--u)*1.6)}
+.pc .vis{grid-template-columns:repeat(3,1fr) calc(var(--u)*13);gap:calc(var(--u)*.8)}.pc .vis button{min-height:calc(var(--u)*7);font-size:calc(var(--u)*3.5);border-radius:calc(var(--u)*1.8)}.pc .vis .sum{font-size:calc(var(--u)*4.4);padding-right:calc(var(--u)*1.6)}.pc .vis .sum small{font-size:calc(var(--u)*1.35)}
+.pc .ctl{gap:calc(var(--u)*.8);padding:0}.pc .ctl button{min-height:max(40px,calc(var(--u)*3.9));font-size:max(15px,calc(var(--u)*1.4))}
+.pc .top button{width:max(44px,calc(var(--u)*3));min-height:max(44px,calc(var(--u)*3));height:max(44px,calc(var(--u)*3))}.pc .top .ic{width:max(22px,calc(var(--u)*1.5));height:max(22px,calc(var(--u)*1.5))}.pc .pill{font-size:max(15px,calc(var(--u)*1.35));border-radius:99px;padding:.6em 1.1em}
+.pc #start h3{font-size:calc(var(--u)*2)}.pc #start p{font-size:max(15px,calc(var(--u)*1.2))}.pc #ban div{width:94%;border-radius:calc(var(--u)*2.4);padding:calc(var(--u)*1.8)}.pc #ban b{font-size:calc(var(--u)*6.4)}.pc #ban span{font-size:calc(var(--u)*2.2)}
+.pc #stats{border-radius:calc(28px/var(--k));inset:0 calc(10px/var(--k)) calc(10px/var(--k)) 0}
+.pc #match:has(#calbar:not([hidden])) #ov{width:calc(100% - 364px)}.pc #calbar{width:340px}}
+#calbar .cams{flex:1 0 100%;background:var(--glass);box-shadow:var(--edge);border-radius:25px;min-height:50px;font-size:15px;font-weight:600}#start .cams{text-align:left}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <linearGradient id="lg-bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#48484d"/><stop offset="1" stop-color="#19191b"/></linearGradient>
@@ -1088,6 +1112,21 @@ return{RT,R,SECT,CAL,CAL_LABEL,app,inv,mul,fromPoints,score,wireDist,template,re
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6),de=(n,k=1)=>n.toFixed(k).replace('.',',');
 /* ---------- Speicher ---------- */
 const DISP=/^#tv=/.test(location.hash)&&cleanCode(location.hash.slice(4)); // diese Seite ist nur Anzeige
+/* ---------- Laptop oder Handy? ----------
+   PC  = Rechner mit Maus oder Touchpad: Webcam statt Rueckkamera, Tastatur, Vollbild, breite Aufteilung.
+   Handy und Tablet bleiben genau wie bisher, auch mit der Einstellung "Desktopwebsite": Android meldet sich dann als Linux, hat aber einen Touchscreen; das iPad meldet sich als Mac.
+   Fernseher mit eigenem Browser bekommen nur die breite Aufteilung. */
+const [PC,WIDE]=(()=>{const u=navigator.userAgent,t=navigator.maxTouchPoints>0;if(DISP)return[false,false];
+  if(/Tizen|Web0S|SMART-?TV|SmartTV|BRAVIA|AFT[A-Z]|GoogleTV|Android TV/i.test(u))return[false,true];
+  if(navigator.userAgentData?.mobile||/Android|iPhone|iPad|iPod|Mobile/i.test(u)||t&&/Macintosh|Linux|X11/.test(u)&&!/CrOS/.test(u))return[false,false];return[true,true]})();
+if(WIDE){const E=document.documentElement,f=()=>E.style.setProperty('--k',Math.max(1,Math.min(4,innerWidth/1536,innerHeight/720)).toFixed(3));E.classList.add('pc');f();addEventListener('resize',f)} // grosse Bildschirme: alles im selben Verhaeltnis groesser
+const INNER=/integrated|built-?in|internal|eingebaut|integriert|user.?facing|front|facetime|\bacer\b|truevision|easycamera|vga webcam|laptop|\((04f2|0408|5986|13d3|30c9|174f|064e|322e|3277|2b7e):/i,SOFT=/virtual|virtuell|\bobs\b|snap camera|nvidia broadcast|manycam|xsplit|infrared|\bir camera/i;
+const camRank=l=>SOFT.test(l)?2:INNER.test(l)?1:0;
+const camName=c=>(c.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i,'').trim()||'Kamera '+(c.i+1))+(c.rank===1?' (eingebaut)':'');
+// Startseite: jede Ueberschrift mit ihrem Inhalt zu einem Block zusammenfassen, damit breite Bildschirme zwei Spalten zeigen koennen
+function group(v){const f=v.querySelector(':scope>.form');if(!f||!f.querySelector(':scope>h2'))return;const w=document.createElement('div');w.className='cols';let s=null;
+  for(const e of[...f.children]){if(e.matches('#play,#mk'))continue;if(!s||e.matches('h2')){s=document.createElement('section');w.append(s)}s.append(e)}f.prepend(w)}
+
 const KEY='dartswm1';let db={players:[],gone:[],matches:[],tours:[],trains:[],cur:null,tour:null,set:{}};
 try{Object.assign(db,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch{}
 db.set={call:true,fun:true,req:true,nm:true,ann:true,cam:true,vol:1,...db.set};if(db.set.camV!==2){delete db.set.camId;db.set.camV=2} // Kameravergleich vor Version 10 hat das Tele teils zu Unrecht aussortiert: einmal neu vergleichen
@@ -1167,9 +1206,9 @@ function home(){swipe.end();
   }else if(tab==='train')h+=trainHTML();
   else{
     h+=`<div class="form">${addBox}</div><div class="list" style="margin-top:12px"${db.players.length?'':' hidden'}>${db.players.map(p=>{const c=career(p.id),vo=Caller.nameKey(p.name);return`<div class="pl"><button class="n" data-p="${p.id}">${esc(p.name)}<small>${c.n?`${c.n} Matches, ${c.w} Siege, Ø ${de(avg(c.s))}`:'Noch kein Match'}${vo?'':'. Name kommt von der Gerätestimme'}</small></button><button class="ib" data-ren="${p.id}" aria-label="${esc(p.name)} bearbeiten">${ic('edit')}</button></div>`}).join('')}</div>
-    <h2>Sicherung</h2><p class="muted" style="margin:0 16px 12px">Alles liegt nur in diesem Browser. Version 15. Mit einer Sicherung nimmst du Spieler und Statistiken auf ein anderes Gerät mit.</p><div class="row"><button id="exp">Sicherung speichern</button><button id="imp">Sicherung laden</button><input type="file" id="impf" accept=".json,application/json" hidden></div>`;
+    <h2>Sicherung</h2><p class="muted" style="margin:0 16px 12px">Alles liegt nur in diesem Browser. Version 16. Mit einer Sicherung nimmst du Spieler und Statistiken auf ein anderes Gerät mit.</p><div class="row"><button id="exp">Sicherung speichern</button><button id="imp">Sicherung laden</button><input type="file" id="impf" accept=".json,application/json" hidden></div>`;
   }
-  v.innerHTML=h;
+  v.innerHTML=h;if(PC)group(v);
   if($('newP'))wireAdd();
   if(cur&&$('res')){$('res').onclick=()=>openMatch(cur);$('drop').onclick=()=>ask(cur.game?'Training abbrechen?':'Match abbrechen?','Der Spielstand wird gelöscht.','Löschen',()=>{dropMatch(cur);home()})}
   if(tab==='train')wireTrain(v);
@@ -1581,7 +1620,7 @@ function startDisplay(code){
     return['?','Die Verbindung für das Livebild kommt nicht zustande.',['Tippe auf „Noch einmal versuchen“.','Schalte VPN auf beiden Geräten aus und prüfe, ob beide im selben WLAN sind.','Lade die Seite auf beiden Geräten neu.']]};
   const dline=(n,d)=>d?`${n}: ${d.br}${d.os?' '+d.os:''}, ${d.c}/${d.i}, Adressen ${d.l}/${d.r}, Wege ${d.p}, Anfragen ${d.q}, Antworten ${d.a}, Bilder ${d.f}, Heimnetz ${d.perm}${d.net?', '+d.net:''}${d.n?`, Versuch ${d.n}${d.k?' (STUN)':''}`:''}`:`${n}: keine Angaben`;
   const again=()=>{vid.drop();vT=Date.now();vSaid=false;link?.send({h:last,v:1,vs:null,re:1,i:Math.random().toString(36).slice(2)})};
-  const help=()=>{const[k,t,L]=why(),b=dialog('Livebild',`<p><b>${t}</b> Der Spielstand läuft weiter.</p><ol>${L.map(x=>`<li>${x}</li>`).join('')}</ol><div class="row">${k==='lna'?'<button class="go" id="tvl1">Zugriff erlauben</button>':''}<button id="tvl2"${k==='lna'?'':' class="go"'}>Noch einmal versuchen</button></div><p class="muted">Hilft das nicht, schick ein Foto von diesem Fenster:</p><p class="muted dg">Version 15, Status ${vst||'-'}, Fall ${k}<br>${dline('Handy',vd)}<br>${dline('Anzeige',vid.rx)}<br>Handy-Adressen: ${vid.ip.map(x=>x.replace(/\.\d+$/,'.x')).join(', ')||'-'}</p>`);
+  const help=()=>{const[k,t,L]=why(),b=dialog('Livebild',`<p><b>${t}</b> Der Spielstand läuft weiter.</p><ol>${L.map(x=>`<li>${x}</li>`).join('')}</ol><div class="row">${k==='lna'?'<button class="go" id="tvl1">Zugriff erlauben</button>':''}<button id="tvl2"${k==='lna'?'':' class="go"'}>Noch einmal versuchen</button></div><p class="muted">Hilft das nicht, schick ein Foto von diesem Fenster:</p><p class="muted dg">Version 16, Status ${vst||'-'}, Fall ${k}<br>${dline('Handy',vd)}<br>${dline('Anzeige',vid.rx)}<br>Handy-Adressen: ${vid.ip.map(x=>x.replace(/\.\d+$/,'.x')).join(', ')||'-'}</p>`);
     $('tvl2').onclick=()=>{closeDlg();again()};
     // Chrome fragt nach der Erlaubnis, sobald die Seite ein Geraet im Heimnetz anspricht. Die Anfrage selbst laeuft ins Leere
     if($('tvl1'))$('tvl1').onclick=async()=>{const x=vid.ip.find(x=>/^(192\.168|10|172\.(1[6-9]|2\d|3[01]))\./.test(x))||'192.168.0.1';$('tvl1').disabled=true;try{await Promise.race([fetch(`http://${x}:8123/`,{mode:'no-cors',targetAddressSpace:'local'}),new Promise(r=>setTimeout(r,20000))])}catch{}closeDlg();again()}};
@@ -1673,12 +1712,20 @@ function correct(i,d,xy){const v=M.visits[M.visits.length-1],was=S.last?.score,w
 let bt;function banner(t,s){if(!DISP)Host.ev('ban',t,s);$('ban').innerHTML=`<div><b>${esc(t)}</b>${s?`<span>${esc(s)}</span>`:''}</div>`;clearTimeout(bt);bt=setTimeout(()=>$('ban').innerHTML='',2400)}
 $('bUndo').onclick=undo;$('bMiss').onclick=()=>isTest()?testAdd('0',null):throwDart('0','manual');$('bNext').onclick=()=>{if(S.winner>=0){clearTimeout(timer);showResult(M,true)}else next()};
 $('bBack').onclick=()=>{home()};
+/* ---------- Laptop: Tastatur und Vollbild ---------- */
+const full=()=>{const d=document;d.fullscreenElement?d.exitFullscreen():d.documentElement.requestFullscreen?.().catch(()=>{})};
+if(PC){for(const[id,at]of[['hFull',e=>$('tvbtn').before(e)],['bFull',e=>$('bSet').after(e)]]){if(!document.fullscreenEnabled)break;const b=document.createElement('button');b.id=id;b.innerHTML=ic('full');b.title='Vollbild (Taste F)';b.setAttribute('aria-label','Vollbild');b.onclick=full;at(b)}
+  for(const[id,t]of[['bUndo','Rücktaste'],['bMiss','Taste 0'],['bNext','Leertaste']])$(id).title=t;
+  addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||e.target.closest?.('input,select,textarea')||$('menu')||!$('dlg').hidden)return;const k=e.key;if(k==='f'||k==='F'){e.preventDefault();return full()}
+    if(!M||document.activeElement?.matches('button:focus-visible')&&(k===' '||k==='Enter'))return; // wer mit Tab einen Knopf anwaehlt, loest diesen aus
+    const b={' ':'bNext',Enter:'bNext',PageDown:'bNext',Backspace:'bUndo',PageUp:'bUndo','0':'bMiss'}[k];if(!b||mode==='cal')return;e.preventDefault();if(!$(b).disabled)$(b).click()})}
+
 $('bSet').onclick=()=>{const s=db.set,c=(k,t)=>`<label class="chk"><span>${t}</span><input type="checkbox" data-c="${k}"${s[k]?' checked':''}></label>`,b=dialog('Caller','<div class="g">'+c('call','Caller an')+`<label class="f">Lautstärke<input type="range" min="0" max="1.5" step=".05" value="${s.vol}" id="vol"></label></div><div class="g">`+c('fun','Spezial-Ansagen: Big Fish, Shanghai, Madhouse …')+c('req','Rest ansagen: „You require …“')+c('nm','Namen mitsprechen')+c('ann','Nächsten Spieler aufrufen, sobald die Darts gezogen sind')+'</div>'+(tvc.host?tvStat()+'<div class="g">'+sndSel()+vidChk()+'</div>':'')+'<button id="try" class="alt">Probe hören: 180</button>');if(tvc.host)wireSnd();
   b.querySelectorAll('[data-c]').forEach(x=>x.onchange=()=>{s[x.dataset.c]=x.checked;if(!s.call)Caller.stop();save()});$('vol').oninput=()=>{s.vol=+$('vol').value;Caller.init();save()};$('try').onclick=()=>{Caller.stop();Caller.say('s180',db.set.nm&&M&&'@'+nm(M.players[S.turn]),'r40')}};
 /* ---------- Kamera ---------- */
 let mode='start';
 function setMode(k){mode=k;$('tap').hidden=k!=='tap';$('start').hidden=k!=='start';$('bMode').hidden=k==='start'||isTest();$('bMode').innerHTML=ic(k==='tap'?'cam':'tap');$('bMode').setAttribute('aria-label',k==='tap'?'Mit Kamera spielen':'Felder antippen statt Kamera');$('calbar').hidden=k!=='cal';if(k!=='cal'&&k!=='live')Cam.stop();camOn=k==='live';if(!DISP)HostVid.tick();if(!camOn)pill(k==='tap'?'Feld antippen':'');if(k==='tap'&&hold&&S.winner<0){clearTimeout(timer);timer=setTimeout(next,1500)}
-  if(k==='start'){$('start').innerHTML=`<h3>Kamera aufstellen</h3><p>Stell die Kamera schräg zur Scheibe auf, von links, rechts, oben oder unten. Zwischen 20° und 60° sieht sie die Spitzen am besten. Die ganze Scheibe muss im Bild sein, möglichst groß. Den Rest macht das Tool allein.</p><div class="row"><button class="go" id="cOn">Kamera starten</button><button id="cOff">Ohne Kamera</button></div>`;$('cOn').onclick=()=>Cam.start();$('cOff').onclick=()=>setMode('tap');$('cOff').hidden=isTest()}
+  if(k==='start'){$('start').innerHTML=`<h3>${PC?'Webcam aufstellen':'Kamera aufstellen'}</h3><p>${PC?'Schließ die Webcam an und stell sie auf ein Stativ':'Stell die Kamera'} schräg zur Scheibe${PC?'':' auf'}, von links, rechts, oben oder unten. Zwischen 20° und 60° sieht sie die Spitzen am besten. Die ganze Scheibe muss im Bild sein, möglichst groß. Den Rest macht das Tool allein.</p><div class="row"><button class="go" id="cOn">Kamera starten</button><button id="cOff">Ohne Kamera</button></div>`;$('cOn').onclick=()=>Cam.start();$('cOff').onclick=()=>setMode('tap');$('cOff').hidden=isTest()}
   if(k==='tap'){db.set.cam=false;save()}else if(k==='cal'){db.set.cam=true;save()}}
 $('tap').innerHTML=board();$('tap').querySelector('svg').onclick=e=>{const d=e.target.closest('[data-d]')?.dataset.d;if(d!==undefined){const xy=tapPos(e.currentTarget,e,d);if(hold&&S.winner<0){const b=M.bull;next();if(b)return}throwDart(d,'manual',0,xy)}};
 $('bMode').onclick=()=>mode==='tap'?(setMode('start'),Cam.start()):setMode('tap');
@@ -1691,7 +1738,7 @@ const Cam=(()=>{
     track(){cal=T.pts;if(T.cut!==cut){cut=T.cut;status()}if(!shown||cal.some((p,i)=>Math.abs(p[0]-shown[i][0])+Math.abs(p[1]-shown[i][1])>.6/vw.s)){shown=cal;draw()}},moved(){cal=T.pts;fit()},
     takeout(){marks=[];if(S&&S.winner<0){if(hold||S.open)next(1)}status();draw()},
     cleared(){if(hold&&S.winner<0)next(1);status()}, // Darts gezogen, die das Tool nicht einzeln kannte
-    state(s){if(s==='lost'&&zoomed&&!lostN++)zoom(zoomed,1);status(s)}});
+    state(s){if(s==='lost'&&foc===2&&canFocus()){foc=3;setFocus('continuous')}if(s==='lost'&&zoomed&&!lostN++)zoom(zoomed,1);status(s)}});
   // Kamera-Zoom, wenn das Geraet ihn anbietet: Scheibe moeglichst gross ins Bild holen
   const zcap=()=>track?.getCapabilities?.().zoom;
   function zoom(z,off){if(off)zoomed=0;zAt=performance.now();track.applyConstraints({advanced:[{zoom:z}]}).catch(()=>{});const e=$('zm');if(e)e.value=z}
@@ -1701,11 +1748,21 @@ const Cam=(()=>{
   function status(s){if(mode!=='live')return;if(s==='lost')return pill('Scheibe nicht zu sehen, ich suche weiter','wait');if(s==='blocked')return pill('Jemand steht vor der Scheibe');if(T.cut)return pill('Scheibe ragt aus dem Bild','wait');if(T.state==='init')return pill('Einen Moment …');if(isTest()&&hold)return pill(...testPill());if(T.state==='pull'||T.wait||hold)return pill('Darts holen');pill(M.bull?`${nm(M.players[bullTurn()])} wirft aufs Bull`:`${nm(M.players[S.turn])} wirft`,'ok')}
   /* ---- Rueckkameras vergleichen: einmal am Anfang, danach gemerkt. Es gewinnt die Kamera, die die Feldkanten am schaerfsten zeigt und die ganze Scheibe im Bild hat ---- */
   const rear=async()=>{try{const l=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId),b=l.filter(d=>/back|rear|rück|environment|hinten/i.test(d.label)&&!/front|user/i.test(d.label));return b.slice(0,5)}catch{return[]}};
+  /* Laptop: alle angeschlossenen Kameras, Webcams am Kabel zuerst, dann die eingebaute, zuletzt Kameras, die nur aus Software bestehen. Namen gibt es erst nach der Erlaubnis */
+  const pcCams=async()=>{try{return(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId).map((d,i)=>({deviceId:d.deviceId,label:d.label,rank:camRank(d.label),i})).sort((a,b)=>a.rank-b.rank||a.i-b.i)}catch{return[]}};
+  let known=false,curRank=0,gone=0,lost='',foc=0;
+  async function pcPick(mem){const l=await pcCams(),m=l.find(c=>c.deviceId===mem);known=!!m;return m||(l[0]?.label?l[0]:null)}
+  const camSel=(l,id)=>l.length>1?`<label class="f cams">Kamera<select id="cSel">${l.map(c=>`<option value="${esc(c.deviceId)}"${c.deviceId===id?' selected':''}>${esc(camName(c))}</option>`).join('')}</select></label>`:'';
+  const wireSel=()=>{if($('cSel'))$('cSel').onchange=()=>{cmpDone=picked=true;start($('cSel').value)}};
+  const isKnown=()=>PC?known:!!db.set.camId;
+  /* Autofokus: Viele Webcams stellen neu scharf, sobald jemand durchs Bild laeuft. Sitzt die Schaerfe, wird sie festgehalten; wird das Bild dadurch schlechter, geht es sofort zurueck */
+  const canFocus=()=>{const f=PC&&track?.getCapabilities?.().focusMode;return!!f&&f.includes('manual')&&f.includes('continuous')},setFocus=async m=>{try{await track.applyConstraints({advanced:[{focusMode:m}]});return true}catch{return false}};
+  async function holdFocus(){foc=1;const my=gen,a=measure();if(a&&await setFocus('manual')){await nap(700);if(my!==gen)return;const b=cal?measure():null;if(!b||b>a*1.15)await setFocus('continuous')}if(my===gen&&mode==='cal')foc=2}
   const mc=document.createElement('canvas');
   function measure(){if(!cal)return null;const W=v.videoWidth,H=v.videoHeight,h=Vision.fromPoints(cal),p=h&&Vision.poseFrom(h,W,H);if(!p||p.tilt<LO||p.tilt>HI)return null;let side=1;for(let i=0;i<24;i++){const a=i*Math.PI/12,x=Math.sin(a),y=Math.cos(a),q=Vision.app(h,x*172,y*172),z=p.proj(x*130,y*130,150);if(q[0]<4||q[1]<4||q[0]>W-4||q[1]>H-4)return null;if(z[0]<0||z[1]<0||z[0]>W||z[1]>H)side=1.2}
     mc.width=W;mc.height=H;const c=mc.getContext('2d',{willReadFrequently:true});c.drawImage(v,0,0);const b=Vision.blurMM(c.getImageData(0,0,W,H).data,W,H,h);return b&&b*side}
   const nap=ms=>new Promise(r=>setTimeout(r,ms));
-  async function compare(){if(cmp)return;cmpDone=true;const c=cmp={i:0,n:0},list=await rear();if(cmp!==c)return;const me=track?.getSettings().deviceId;if(list.length<2||mode!=='cal'){cmp=null;return}
+  async function compare(ext){if(cmp)return;cmpDone=true;const c=cmp={i:0,n:0},list=PC?(await pcCams()).filter(d=>ext!==1||!d.rank).slice(0,5):await rear();if(cmp!==c)return;const me=track?.getSettings().deviceId;if(list.length<2||mode!=='cal'){cmp=null;return}
     const ids=[...(list.some(d=>d.deviceId===me)?[me]:[]),...list.map(d=>d.deviceId).filter(i=>i!==me)],res=[];c.n=ids.length;bar();
     for(const id of ids){c.i++;if(id!==me||c.i>1){if(!await open(id)){if(cmp!==c)return;continue}}if(cmp!==c)return;
       const t0=performance.now();let best=null,n=0;while(performance.now()-t0<(zoomed?9000:5500)){pill(`Vergleiche Kameras: ${c.i} von ${c.n}`);if(found>=2&&performance.now()-zAt>900){if(autoZoom())continue;const q=measure();if(q){best=best===null?q:Math.min(best,q);if(++n>=3)break}else if(++n>=6)break}await nap(180);if(cmp!==c)return}
@@ -1717,22 +1774,30 @@ const Cam=(()=>{
   function skip(){cmp=null;cmpDone=true;start()}
   // nur den Kamerastrom wechseln, fuer den Vergleich
   async function open(id){const my=gen;st?.getTracks().forEach(t=>{t.onended=null;t.stop()});st=null;cal=null;found=0;zoomed=0;zAt=performance.now();
-    try{const s=await navigator.mediaDevices.getUserMedia(want(id));if(my!==gen||!M){s.getTracks().forEach(t=>t.stop());return false}st=s;track=s.getVideoTracks()[0];v.srcObject=s;await v.play().catch(()=>{});auto=true;dims='';return true}catch{return false}}
-  const want=dev=>({audio:false,video:{...(dev?{deviceId:{exact:dev}}:{facingMode:{ideal:'environment'}}),width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}});
-  async function start(dev){stop();const my=++gen,mem=dev?null:db.set.camId;
+    try{const s=await navigator.mediaDevices.getUserMedia(want(id));if(my!==gen||!M){s.getTracks().forEach(t=>t.stop());return false}st=s;track=s.getVideoTracks()[0];v.srcObject=s;await v.play().catch(()=>{});auto=true;dims='';if(canFocus())setFocus('continuous');return true}catch{return false}}
+  const want=dev=>({audio:false,video:{...(dev?{deviceId:{exact:dev}}:PC?{}:{facingMode:{ideal:'environment'}}),width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}});
+  async function start(dev){stop();const my=++gen,mem=dev?null:db.set.camId;gone=0;foc=0;let id=dev||mem;
     if(!navigator.mediaDevices?.getUserMedia){$('start').innerHTML='<p>Der Browser gibt die Kamera hier nicht frei. Auf Handy und Tablet geht das nur über eine https-Adresse. Lade die Datei zum Beispiel bei GitHub Pages hoch und öffne sie dort.</p><div class="row"><button class="alt" id="cOff">Ohne Kamera spielen</button></div>';$('cOff').onclick=()=>setMode('tap');$('cOff').hidden=isTest();return}
-    try{const s=await navigator.mediaDevices.getUserMedia(want(dev||mem));if(my!==gen||!M){s.getTracks().forEach(t=>t.stop());return}st=s}
-    catch(e){if(my!==gen)return;if(mem&&e.name!=='NotAllowedError'){delete db.set.camId;save();return start()}
+    if(PC){if(dev)known=dev===db.set.camId;else id=(await pcPick(mem))?.deviceId;if(my!==gen||!M)return}
+    const get=async i=>{const s=await navigator.mediaDevices.getUserMedia(want(i));if(my!==gen||!M){s.getTracks().forEach(t=>t.stop());return null}return s};
+    try{st=await get(id);if(!st)return;
+      if(PC&&!id){const b=await pcPick(mem);if(my!==gen||!M){st?.getTracks().forEach(t=>t.stop());return}if(b&&b.deviceId!==st.getVideoTracks()[0].getSettings().deviceId){st.getTracks().forEach(t=>t.stop());st=null;st=await get(b.deviceId);if(!st)return}}}
+    catch(e){if(my!==gen)return;if(PC)return pcError(e,id);if(mem&&e.name!=='NotAllowedError'){delete db.set.camId;save();return start()}
       $('start').innerHTML=`<p>${e.name==='NotAllowedError'?'Die Kamera ist blockiert. Erlaub sie in den Einstellungen des Browsers für diese Seite und versuch es noch einmal.':'Es wurde keine Kamera gefunden, oder eine andere App benutzt sie gerade.'}</p><div class="row"><button class="go" id="cOn">Noch einmal</button><button id="cOff">Ohne Kamera</button></div>`;$('cOn').onclick=()=>start();$('cOff').onclick=()=>setMode('tap');$('cOff').hidden=isTest();return}
-    track=st.getVideoTracks()[0];v.srcObject=st;track.onended=()=>{if(M&&st)setMode('start')};try{await v.play()}catch{}
+    track=st.getVideoTracks()[0];v.srcObject=st;if(PC){const c=(await pcCams()).find(c=>c.deviceId===track.getSettings().deviceId);if(my!==gen)return;curRank=c?c.rank:0;if(canFocus())setFocus('continuous')}const lostId=track.getSettings().deviceId;track.onended=()=>{if(M&&st){lost=lostId;setMode('start');if(PC)pcError({name:'Gone'},lostId)}};try{await v.play()}catch{}
     cal=null;auto=true;found=0;marks=[];dims='';ask1=false;zoomed=lostN=0;zAt=0;since=performance.now();shown=null;Vision.autoCalibrate.roll=0;setMode('cal');bar();cancelAnimationFrame(raf);loop(0)}
-  function stop(){gen++;cmp=null;cancelAnimationFrame(raf);clearTimeout(tm);st?.getTracks().forEach(t=>{t.onended=null;t.stop()});st=null;v.srcObject=null;T.reset();T.h=null;marks=[];cx.clearRect(0,0,cv.width,cv.height)}
+  async function pcError(e,id){gone=e.name==='Gone'?2:1;const l=await pcCams();if(!gone||mode!=='start'&&mode!=='cal')return;if(mode!=='start')setMode('start');
+    const n=e.name,[h,t]=n==='Gone'?['Webcam getrennt','Steck die Webcam wieder ein, dann geht es von selbst weiter. Der Spielstand bleibt erhalten.']:n==='NotAllowedError'?['Kamera blockiert','Klick links neben der Adresse auf das Symbol und erlaub die Kamera. Hilft das nicht: Windows-Einstellungen, Datenschutz und Sicherheit, Kamera, dort den Zugriff für Desktop-Apps einschalten.']:n==='NotReadableError'||n==='AbortError'?['Kamera ist belegt','Eine andere App benutzt sie gerade, zum Beispiel Teams, Zoom oder OBS. Schließ diese App und versuch es noch einmal.']:['Keine Kamera gefunden','Schließ die Webcam per USB an, dann geht es von selbst weiter.'];
+    $('start').innerHTML=`<h3>${h}</h3><p>${t}</p>${n==='NotAllowedError'?'':`<div class="g" style="width:min(420px,100%)">${camSel(l,id)}</div>`}<div class="row"><button class="go" id="cOn">Noch einmal</button><button id="cOff">Ohne Kamera</button></div>`;$('cOn').onclick=()=>start();$('cOff').onclick=()=>setMode('tap');$('cOff').hidden=isTest();wireSel()}
+  // Webcam ein- oder ausgesteckt: bei fehlender Kamera weitermachen, beim Einrichten auf die neue Webcam wechseln
+  let plug=0;if(PC)navigator.mediaDevices?.addEventListener?.('devicechange',()=>{clearTimeout(plug);plug=setTimeout(async()=>{if(!M)return;const l=await pcCams();if(!l.length||!M)return;if(mode==='start'&&gone){if(gone===1||l.some(c=>!c.rank||c.deviceId===lost))start()}else if(mode==='cal'&&!cmp){if(curRank&&!picked&&!l[0].rank){cmpDone=false;start()}else bar()}},700)});
+  function stop(){gen++;gone=0;cmp=null;cancelAnimationFrame(raf);clearTimeout(tm);st?.getTracks().forEach(t=>{t.onended=null;t.stop()});st=null;v.srcObject=null;T.reset();T.h=null;marks=[];cx.clearRect(0,0,cv.width,cv.height)}
   async function bar(){const b=$('calbar'),z=track?.getCapabilities?.().zoom;let cams=[];try{cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch{}
-    if(mode!=='cal')return;if(cmp){b.innerHTML='<button id="cSkip">Vergleich überspringen</button>';$('cSkip').onclick=skip;return}const two=(await rear()).length>1;if(mode!=='cal'||cmp)return;b.innerHTML=(z&&z.max>z.min?`<label class="z">Zoom<input type="range" id="zm" min="${z.min}" max="${Math.min(z.max,z.min*6)}" step="${z.step||.1}" value="${track.getSettings().zoom||z.min}"></label>`:'')+`<button id="cAuto">Neu suchen</button><button id="cRot">20 drehen</button>${cams.length>1?'<button id="cSw">Andere Kamera</button>':''}${two?'<button id="cCmp">Beste Kamera suchen</button>':''}<button class="go" id="cOk">Übernehmen</button>`;
-    if($('zm'))$('zm').oninput=()=>{zoomed=zoomed||.01;track.applyConstraints({advanced:[{zoom:+$('zm').value}]}).catch(()=>{});auto=true;cal=null;found=0};
-    $('cAuto').onclick=()=>{auto=true;ask1=false;cal=null;found=0;Vision.autoCalibrate.roll=0};$('cRot').onclick=()=>{if(!cal)return;const h=Vision.fromPoints(cal),t=Math.PI/10,C=Math.cos(t),Z=Math.sin(t);cal=Vision.CAL.map(([x,y])=>Vision.app(h,x*C-y*Z,x*Z+y*C));auto=false;Vision.autoCalibrate.roll=Vision.poseFrom(Vision.fromPoints(cal),v.videoWidth,v.videoHeight).roll;calStatus();draw()};if($('cSw'))$('cSw').onclick=()=>{const id=track.getSettings().deviceId,i=cams.findIndex(c=>c.deviceId===id);cmpDone=picked=true;start(cams[(i+1)%cams.length].deviceId)};if($('cCmp'))$('cCmp').onclick=()=>{ask1=false;compare()};
+    if(mode!=='cal')return;if(cmp){b.innerHTML='<button id="cSkip">Vergleich überspringen</button>';$('cSkip').onclick=skip;return}const pl=PC?await pcCams():[],two=PC?pl.length>1:(await rear()).length>1;if(mode!=='cal'||cmp)return;b.innerHTML=camSel(pl,track?.getSettings().deviceId)+(z&&z.max>z.min?`<label class="z">Zoom<input type="range" id="zm" min="${z.min}" max="${Math.min(z.max,z.min*6)}" step="${z.step||.1}" value="${track.getSettings().zoom||z.min}"></label>`:'')+`<button id="cAuto">Neu suchen</button><button id="cRot">20 drehen</button>${!PC&&cams.length>1?'<button id="cSw">Andere Kamera</button>':''}${two?'<button id="cCmp">Beste Kamera suchen</button>':''}<button class="go" id="cOk">Übernehmen</button>`;
+    wireSel();if($('zm'))$('zm').oninput=()=>{zoomed=zoomed||.01;track.applyConstraints({advanced:[{zoom:+$('zm').value}]}).catch(()=>{});auto=true;cal=null;found=0};
+    $('cAuto').onclick=()=>{if(foc){foc=0;if(canFocus())setFocus('continuous')}auto=true;ask1=false;cal=null;found=0;Vision.autoCalibrate.roll=0};$('cRot').onclick=()=>{if(!cal)return;const h=Vision.fromPoints(cal),t=Math.PI/10,C=Math.cos(t),Z=Math.sin(t);cal=Vision.CAL.map(([x,y])=>Vision.app(h,x*C-y*Z,x*Z+y*C));auto=false;Vision.autoCalibrate.roll=Vision.poseFrom(Vision.fromPoints(cal),v.videoWidth,v.videoHeight).roll;calStatus();draw()};if($('cSw'))$('cSw').onclick=()=>{const id=track.getSettings().deviceId,i=cams.findIndex(c=>c.deviceId===id);cmpDone=picked=true;start(cams[(i+1)%cams.length].deviceId)};if($('cCmp'))$('cCmp').onclick=()=>{ask1=false;compare()};
     $('cOk').onclick=()=>{if(!cal)manual();accept()}}
-  function accept(){const W=v.videoWidth,H=v.videoHeight;Vision.autoCalibrate.roll=Vision.poseFrom(Vision.fromPoints(cal),W,H).roll;if(picked){picked=false;const id=track?.getSettings().deviceId;if(id){db.set.camId=id;save()}}T.setCal(cal,W,H,v);setMode('live');marks=[];ask1=false;status();fit()}
+  function accept(){const W=v.videoWidth,H=v.videoHeight;Vision.autoCalibrate.roll=Vision.poseFrom(Vision.fromPoints(cal),W,H).roll;if(picked){picked=false;const id=track?.getSettings().deviceId;if(id){db.set.camId=id;save();known=true}}else if(PC&&!known&&!curRank){const id=track?.getSettings().deviceId;if(id){db.set.camId=id;save();known=true}}T.setCal(cal,W,H,v);setMode('live');marks=[];ask1=false;status();fit()}
   function manual(){const W=v.videoWidth,H=v.videoHeight,r=Math.min(W,H)*.36;cal=Vision.CAL.map(([x,y])=>[W/2+x/170*r,H/2+y/170*r]);auto=false}
   function search(){const W=T.W=v.videoWidth,H=T.H=v.videoHeight,r=T.search(v);
     // uebernimmt von selbst, sobald die Scheibe dreimal an derselben Stelle gefunden wurde und der Winkel passt
@@ -1744,8 +1809,8 @@ const Cam=(()=>{
   function loop(t){again();if(!v.videoWidth||v.readyState<2)return;
     const d=v.videoWidth+'x'+v.videoHeight;if(d!==dims){if(dims&&mode==='live'){setMode('cal');bar()}if(dims){cal=null;auto=true;found=0;T.h=null}dims=d;fit()}
     if(mode==='cal'){if(auto&&t-tAuto>450){tAuto=t;search();calStatus();draw();if(zoomed&&!cal&&t-zAt>5000&&zoomed!==.01&&zAt){zoom(zoomed);zoomed=.01;zAt=0} /* Zoom half nicht: zurueck */
-      if(!ask1&&t-zAt>900&&(found>=3&&tilt>=LO&&tilt<=HI||found>=14)&&!cmp&&!autoZoom()){if(cmpDone!==true&&!db.set.camId)compare();else accept()}
-      else if(!cal&&!ask1&&!cmp&&!cmpDone&&t-since>20000)compare()}} // Scheibe mit dieser Kamera nicht zu finden: die anderen probieren
+      if(!ask1&&t-zAt>900&&(found>=3&&tilt>=LO&&tilt<=HI||found>=14)&&!cmp&&foc!==1&&!autoZoom()){if(cmpDone!==true&&!isKnown()){if(PC){cmpDone=true;pcCams().then(l=>{if(mode==='cal'&&l.filter(c=>!c.rank).length>1)compare(1)})}else compare()}else if(!foc&&canFocus())holdFocus();else accept()}
+      else if(!cal&&!ask1&&!cmp&&!cmpDone&&t-since>(PC?9000:20000))compare()}} // Scheibe mit dieser Kamera nicht zu finden: die anderen probieren
     else if(mode==='live'&&t-last>Math.max(T.quiet?140:60,busy*1.7)){last=t;const b=T.state,q=performance.now();T.tick(v,q);busy+=(performance.now()-q-busy)*.1;if(T.state!==b)status()}
     if(mode==='live')HostVid.frame(v,T,t,busy)}
   function fit(){const W=cv.clientWidth,H=cv.clientHeight,k=devicePixelRatio||1;if(!W)return;cv.width=W*k;cv.height=H*k;let r={x:0,y:0,w:v.videoWidth||1,h:v.videoHeight||1};if(mode==='live'&&T.roi)r=T.roi;
@@ -1764,7 +1829,7 @@ const Cam=(()=>{
   cv.onpointerdown=e=>{if(mode!=='cal'||!cal)return;const p=ev(e);let b=1e9;cal.forEach((c,i)=>{const d=Math.hypot(c[0]-p[0],c[1]-p[1]);if(d<b){b=d;drag=i}});if(b*vw.s>46){drag=-1;return}off=[cal[drag][0]-p[0],cal[drag][1]-p[1]];auto=false;cv.setPointerCapture(e.pointerId);draw()};
   cv.onpointermove=e=>{if(drag<0)return;const p=ev(e);cal[drag]=[p[0]+off[0],p[1]+off[1]];calStatus();draw()};cv.onpointerup=cv.onpointercancel=()=>{if(drag>=0){drag=-1;draw()}};
   new ResizeObserver(()=>{if(st)fit()}).observe($('cam'));
-  return{start,stop,draw(){draw();status()},clear(){marks=[];if(mode==='live'){if(T.darts.length)T.wait=true;status()}draw()},rescan(){setMode('cal');cancelAnimationFrame(raf);clearTimeout(tm);raf=requestAnimationFrame(loop);bar();cal=null;auto=true;ask1=true;found=0;T.h=null;Vision.autoCalibrate.roll=0;fit()},status,drop(i){marks.splice(i,1);status();draw()},undo(){marks.pop();status()},relabel(i,d){if(marks[i])marks[i].seg=d;status()},get T(){return T},get busy(){return busy},get cal(){return cal},get tilt(){return tilt}}
+  return{start,stop,draw(){draw();status()},clear(){marks=[];if(mode==='live'){if(T.darts.length)T.wait=true;status()}draw()},rescan(){if(foc){foc=0;if(canFocus())setFocus('continuous')}setMode('cal');cancelAnimationFrame(raf);clearTimeout(tm);raf=requestAnimationFrame(loop);bar();cal=null;auto=true;ask1=true;found=0;T.h=null;Vision.autoCalibrate.roll=0;fit()},status,drop(i){marks.splice(i,1);status();draw()},undo(){marks.pop();status()},relabel(i,d){if(marks[i])marks[i].seg=d;status()},get T(){return T},get busy(){return busy},get cal(){return cal},get tilt(){return tilt}}
 })();
 window.__app={get M(){return M},get S(){return S},get hold(){return hold},Cam,throwDart,next,db,Caller,Host,HostVid,get busy(){return Cam.busy}};
 $('tvbtn').onclick=tvDialog;if(DISP)startDisplay(DISP);else{home();Host.start()}
